@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Anka</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav id="rail" aria-label="Bölümler">
+  <div class="brand" data-tauri-drag-region><img src="assets/mark.svg" alt="" data-tauri-drag-region><span data-tauri-drag-region>Anka</span></div>
+  <div id="links"></div>
+  <div id="session" hidden></div>
+</nav>
+<div class="drag" data-tauri-drag-region></div>
+<div class="winbtns">
+  <button data-win="min" aria-label="Küçült"><svg viewBox="0 0 10 10"><path d="M0 5h10"/></svg></button>
+  <button data-win="max" aria-label="Büyüt"><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9"/></svg></button>
+  <button data-win="close" class="x" aria-label="Kapat"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10"/></svg></button>
+</div>
+<main id="page" tabindex="-1"></main>
+<dialog id="ask"></dialog>
+<div id="toasts" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+# Anka Bilgisayar Performans
+
+Windows 11 için performans, temizlik, güvenlik ve pencere aracı. Rust + Tauri 2, arayüz düz HTML/CSS/JS.
+
+> Uygulama imzasızdır ve yönetici izni ister; SmartScreen veya antivirüs uyarı verebilir. Ayarları değiştirmeden önce uygulama içinden geri yükleme noktası oluştur. FPS artışı garanti edilmez; Anka gerçek değeri ölçer. Kaspersky, VirusTotal, AMD, NVIDIA, Microsoft ve oyun yapımcılarıyla bağlantısı yoktur.
+
+| Sayfa | Ne yapar | Kod |
+|---|---|---|
+| Sorunlar | Disk, RAM hızı, ekran Hz'i, sürücü, çökme kayıtları | `src-tauri/src/diag.rs` |
+| Performans | Geri alınabilir ayarlar. Katalog: `ui/data/tweaks.json` | `tweaks.rs` |
+| Oyunlar | Oyun Modu, PresentMon ile FPS ölçümü, kanıtlı ayar, Minecraft (Fabric + Sodium) | `game.rs`, `mc.rs` |
+| Ekran kartı | AMD (ADLX) ve NVIDIA (NVAPI) sürücü ayarları, geri alınabilir | `gpu.rs` |
+| Temizlik | Önbellek ve artıklar, büyük dosya önerileri | `clean.rs` |
+| Uygulamalar | Edge, Kamera vb. kaldırma, başlangıç programları. Katalog: `ui/data/apps.json` | `apps.rs`, `startup.rs` |
+| Güvenlik | Kaspersky (`avp.com`) ve VirusTotal API v3 | `kaspersky.rs`, `vt.rs` |
+| Pencereler | Başlık çubuğunu kırpar, düğmeleri bırakır (pencere stiline dokunmaz) | `frameless.rs` |
+
+## Windows'ta derleme
+
+[Rust](https://rustup.rs) kurulu olmalı. `src-tauri` klasöründe:
+
+```
+cargo install tauri-cli --version "^2" --locked
+cargo tauri build --target x86_64-pc-windows-msvc
+```
+
+`.cargo/config.toml` Linux'tan çapraz derleme (mingw) içindir.
+
+## Test
+
+- Rust: `cargo test` (Linux'ta Wine ile, Windows'ta doğrudan). Kayıt defterinde yalnızca kendi test anahtarlarını kullanır.
+- Büyütülmüş pencere testi Wine'da yalnızca `wine explorer /desktop=shell,1600x1000 <test.exe>` içinde anlamlıdır.
+- Sürücü testi: `dev/mock-gpu.cpp` üreticilerin resmî başlıklarıyla derlenir; yolu `ANKA_amdadlx64` ve `ANKA_nvapi64` ile verilir.
+- Arayüz: `node dev/shots.js <klasör>` örnek veriyle bütün sayfaları açar, etkileşimleri dener.
+
+## Güvenlik kararları
+
+- Arayüz arka uca komut ya da silinecek yol gönderemez; silinebilecek klasörler ve değiştirilebilecek ayarlar kodda sabittir.
+- Her ayar önce eski değeri `%LOCALAPPDATA%\Anka\backups.json` içine yazar.
+- VirusTotal anahtarı DPAPI ile şifrelenir. Dosya yalnızca açık onayla yüklenir.
+- Oyunlara ve diğer uygulamalara kod enjekte edilmez.
+
+Üçüncü taraf: Intel PresentMon 2.4.1 (MIT), Newsreader yazı tipi (OFL).

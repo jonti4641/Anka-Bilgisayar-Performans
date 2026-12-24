@@ -1,0 +1,306 @@
+[
+{
+"id": "Microsoft.BingNews",
+"title": "Haberler",
+"what": "MSN haber akışı.",
+"advice": "kaldır",
+"store": "9WZDNCRFHVFW",
+"warn": ""
+},
+{
+"id": "Microsoft.BingWeather",
+"title": "Hava Durumu",
+"what": "MSN hava durumu.",
+"advice": "kaldır",
+"store": "9WZDNCRFJ3Q2",
+"warn": ""
+},
+{
+"id": "Microsoft.BingSearch",
+"title": "Bing Arama",
+"what": "Başlat aramasına Bing'i bağlar.",
+"advice": "kaldır",
+"store": "9NZBF4GT040C",
+"warn": ""
+},
+{
+"id": "Microsoft.Copilot",
+"title": "Copilot",
+"what": "Microsoft'un yapay zekâ asistanı.",
+"advice": "kaldır",
+"store": "9NHT9RB2F4HD",
+"warn": ""
+},
+{
+"id": "Microsoft.WindowsFeedbackHub",
+"title": "Geri Bildirim Merkezi",
+"what": "Microsoft'a hata bildirme uygulaması.",
+"advice": "kaldır",
+"store": "9NBLGGH4R32N",
+"warn": ""
+},
+{
+"id": "Microsoft.GetHelp",
+"title": "Yardım Al",
+"what": "Microsoft destek sohbeti.",
+"advice": "kaldır",
+"store": "9PKDZBMV1H3T",
+"warn": "Windows'un bazı sorun gidericileri bunu açar."
+},
+{
+"id": "Microsoft.Getstarted",
+"title": "İpuçları",
+"what": "Windows tanıtım ipuçları.",
+"advice": "kaldır",
+"store": "",
+"warn": ""
+},
+{
+"id": "Microsoft.WindowsMaps",
+"title": "Haritalar",
+"what": "Microsoft'un desteği biten harita uygulaması.",
+"advice": "kaldır",
+"store": "",
+"warn": ""
+},
+{
+"id": "Microsoft.MicrosoftSolitaireCollection",
+"title": "Solitaire",
+"what": "Reklamlı kart oyunları.",
+"advice": "kaldır",
+"store": "",
+"warn": ""
+},
+{
+"id": "Microsoft.MicrosoftOfficeHub",
+"title": "Microsoft 365",
+"what": "Office tanıtım ve kısayol uygulaması. Word ve Excel'i silmez.",
+"advice": "kaldır",
+"store": "9WZDNCRD29V9",
+"warn": ""
+},
+{
+"id": "Microsoft.PowerAutomateDesktop",
+"title": "Power Automate",
+"what": "İş otomasyonu aracı.",
+"advice": "kaldır",
+"store": "9NFTCH6J7FHV",
+"warn": ""
+},
+{
+"id": "Microsoft.Windows.DevHome",
+"title": "Dev Home",
+"what": "Geliştirici paneli.",
+"advice": "kaldır",
+"store": "9N8MHTPHNGVV",
+"warn": ""
+},
+{
+"id": "Microsoft.StartExperiencesApp",
+"title": "Başlangıç Deneyimleri",
+"what": "Widget panelinin haber akışı.",
+"advice": "kaldır",
+"store": "9PC1H9VN18CM",
+"warn": ""
+},
+{
+"id": "Clipchamp.Clipchamp",
+"title": "Clipchamp",
+"what": "Video düzenleyici.",
+"advice": "kaldır",
+"store": "9P1J8S7CCWWT",
+"warn": ""
+},
+{
+"id": "MSTeams",
+"title": "Microsoft Teams",
+"what": "Görüntülü toplantı uygulaması.",
+"advice": "kaldır",
+"store": "XP8BT8DW290MPQ",
+"warn": "Okul ya da iş için kullanıyorsan bırak."
+},
+{
+"id": "Microsoft.OutlookForWindows",
+"title": "Yeni Outlook",
+"what": "E-posta uygulaması.",
+"advice": "sana kalmış",
+"store": "9NRX63209R7B",
+"warn": ""
+},
+{
+"id": "Microsoft.Todos",
+"title": "To Do",
+"what": "Yapılacaklar listesi.",
+"advice": "sana kalmış",
+"store": "9NBLGGH5R558",
+"warn": ""
+},
+{
+"id": "MicrosoftCorporationII.QuickAssist",
+"title": "Hızlı Yardım",
+"what": "Başkasının ekranına uzaktan bağlanma. Dolandırıcıların sık kullandığı bir araçtır.",
+"advice": "kaldır",
+"store": "9P7BP5VNWKX5",
+"warn": ""
+},
+{
+"id": "MicrosoftCorporationII.MicrosoftFamily",
+"title": "Aile",
+"what": "Ebeveyn denetimleri.",
+"advice": "sana kalmış",
+"store": "",
+"warn": "Aile Güvenliği kullanılıyorsa bırak."
+},
+{
+"id": "Microsoft.YourPhone",
+"title": "Telefon Bağlantısı",
+"what": "Telefon bildirimlerini bilgisayara getirir. Arka planda çalışır.",
+"advice": "sana kalmış",
+"store": "9NMPJ99VJBWV",
+"warn": ""
+},
+{
+"id": "MicrosoftWindows.CrossDevice",
+"title": "Mobil Cihazlar",
+"what": "Telefonla dosya ve kamera paylaşımı.",
+"advice": "sana kalmış",
+"store": "9NTXGKQ8P7N0",
+"warn": ""
+},
+{
+"id": "Microsoft.WindowsCamera",
+"title": "Kamera",
+"what": "Kamera uygulaması. Discord ve diğerlerinin kamerası çalışmaya devam eder.",
+"advice": "sana kalmış",
+"store": "9WZDNCRFJBBG",
+"warn": ""
+},
+{
+"id": "Microsoft.WindowsSoundRecorder",
+"title": "Ses Kaydedici",
+"what": "Mikrofon kaydı.",
+"advice": "sana kalmış",
+"store": "9WZDNCRFHWKN",
+"warn": ""
+},
+{
+"id": "Microsoft.WindowsAlarms",
+"title": "Saat",
+"what": "Alarm ve odak oturumu.",
+"advice": "sana kalmış",
+"store": "9WZDNCRFJ3PR",
+"warn": ""
+},
+{
+"id": "Microsoft.MicrosoftStickyNotes",
+"title": "Yapışkan Notlar",
+"what": "Masaüstü notları.",
+"advice": "sana kalmış",
+"store": "9NBLGGH4QGHW",
+"warn": "Eşitlemediğin notlar silinir."
+},
+{
+"id": "Microsoft.ZuneMusic",
+"title": "Medya Yürütücüsü",
+"what": "Müzik ve video oynatıcı.",
+"advice": "sana kalmış",
+"store": "9WZDNCRFJ3PT",
+"warn": "Başka oynatıcın yoksa video açamazsın."
+},
+{
+"id": "Microsoft.ZuneVideo",
+"title": "Filmler ve TV",
+"what": "Eski video uygulaması.",
+"advice": "kaldır",
+"store": "9WZDNCRFJ3P2",
+"warn": ""
+},
+{
+"id": "Microsoft.Paint",
+"title": "Paint",
+"what": "Resim düzenleyici.",
+"advice": "sana kalmış",
+"store": "9PCFS5B6T72H",
+"warn": ""
+},
+{
+"id": "Microsoft.Windows.Photos",
+"title": "Fotoğraflar",
+"what": "Resim görüntüleyici.",
+"advice": "sana kalmış",
+"store": "9WZDNCRFJBH4",
+"warn": "Başka görüntüleyicin yoksa resimler açılmaz."
+},
+{
+"id": "Microsoft.549981C3F5F10",
+"title": "Cortana",
+"what": "Desteği biten sesli asistan.",
+"advice": "kaldır",
+"store": "",
+"warn": ""
+},
+{
+"id": "Microsoft.People",
+"title": "Kişiler",
+"what": "Eski kişi rehberi.",
+"advice": "kaldır",
+"store": "",
+"warn": ""
+},
+{
+"id": "Microsoft.windowscommunicationsapps",
+"title": "Posta ve Takvim",
+"what": "Yerini yeni Outlook'a bırakan eski uygulama.",
+"advice": "kaldır",
+"store": "",
+"warn": ""
+},
+{
+"id": "Microsoft.SkypeApp",
+"title": "Skype",
+"what": "Kapatılan sohbet hizmeti.",
+"advice": "kaldır",
+"store": "",
+"warn": ""
+},
+{
+"id": "Microsoft.MSPaint",
+"title": "Paint 3D",
+"what": "Desteği biten 3B çizim uygulaması.",
+"advice": "kaldır",
+"store": "",
+"warn": ""
+},
+{
+"id": "Microsoft.Microsoft3DViewer",
+"title": "3B Görüntüleyici",
+"what": "3B model görüntüleyici.",
+"advice": "kaldır",
+"store": "",
+"warn": ""
+},
+{
+"id": "Microsoft.MixedReality.Portal",
+"title": "Karma Gerçeklik",
+"what": "Desteği biten sanal gerçeklik uygulaması.",
+"advice": "kaldır",
+"store": "",
+"warn": ""
+},
+{
+"id": "Microsoft.XboxGamingOverlay",
+"title": "Xbox Game Bar",
+"what": "Win+G oyun paneli ve ekran kaydı.",
+"advice": "sana kalmış",
+"store": "9NZKPSTSNW4P",
+"warn": "Ryzen 7950X3D ve 9950X3D gibi çift bloklu X3D işlemcilerde kaldırma: oyunu doğru çekirdeklere yönlendiren budur."
+},
+{
+"id": "Microsoft.GamingApp",
+"title": "Xbox",
+"what": "Xbox mağazası ve Game Pass.",
+"advice": "sana kalmış",
+"store": "9MV0B5HZVK9Z",
+"warn": "Game Pass ya da Xbox'tan aldığın oyun varsa bırak. Minecraft için gereken Xbox oturumu ayrı bileşendir, ona dokunulmaz."
+}
+]
