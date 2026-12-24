@@ -12,6 +12,8 @@
   ${If} $UpdateMode <> 1
     nsExec::Exec '"$SYSDIR\schtasks.exe" /Delete /TN Anka /F'
     Pop $0
+    nsExec::Exec '"$SYSDIR\netsh.exe" advfirewall firewall delete rule name="Anka Mobil"'
+    Pop $0
   ${EndIf}
   RMDir /r "$INSTDIR\guncelleme"
 !macroend

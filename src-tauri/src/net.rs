@@ -49,34 +49,60 @@ pub fn verdict(gw: Option<Stats>, net: Stats, wifi: bool) -> (&'static str, Stri
     ("iyi", "Bağlantın temiz".into(), "Oyunda gecikme hissediyorsan sebebi büyük ihtimalle oyunun sunucusu ya da FPS'tir.".into())
 }
 
-fn gateway() -> Option<(Ipv4Addr, bool)> {
+struct Adapter { index: u32, gateway: Option<Ipv4Addr>, wifi: bool, ips: Vec<Ipv4Addr> }
+
+fn adapters() -> Vec<Adapter> {
+    let mut out = vec![];
     unsafe {
-        let mut best = 0u32;
-        if GetBestInterface(u32::from_ne_bytes([1, 1, 1, 1]), &mut best) != 0 {
-            return None;
-        }
-        let mut size = 32 << 10;
+        let mut size = 64u32 << 10;
         let mut buf = vec![0u64; size as usize / 8];
-        let p = buf.as_mut_ptr() as *mut IP_ADAPTER_ADDRESSES_LH;
-        let mut r = GetAdaptersAddresses(AF_INET.0 as u32, GAA_FLAG_INCLUDE_GATEWAYS, None, Some(p), &mut size);
+        let mut r = GetAdaptersAddresses(AF_INET.0 as u32, GAA_FLAG_INCLUDE_GATEWAYS, None, Some(buf.as_mut_ptr() as *mut _), &mut size);
         if r == 111 {
             buf = vec![0u64; size as usize / 8 + 1];
             r = GetAdaptersAddresses(AF_INET.0 as u32, GAA_FLAG_INCLUDE_GATEWAYS, None, Some(buf.as_mut_ptr() as *mut _), &mut size);
         }
         if r != 0 {
-            return None;
+            return out;
         }
+        let ip = |s: *const SOCKADDR_IN| s.as_ref().map(|s| Ipv4Addr::from(s.sin_addr.S_un.S_addr.to_ne_bytes()));
         let mut a = buf.as_ptr() as *const IP_ADAPTER_ADDRESSES_LH;
         while let Some(x) = a.as_ref() {
-            if x.Anonymous1.Anonymous.IfIndex == best {
-                let sa = x.FirstGatewayAddress.as_ref()?.Address.lpSockaddr as *const SOCKADDR_IN;
-                let ip = Ipv4Addr::from(sa.as_ref()?.sin_addr.S_un.S_addr.to_ne_bytes());
-                return Some((ip, x.IfType == 71)); // IF_TYPE_IEEE80211
+            let mut ips = vec![];
+            let mut u = x.FirstUnicastAddress;
+            while let Some(y) = u.as_ref() {
+                ips.extend(ip(y.Address.lpSockaddr as *const _));
+                u = y.Next;
+            }
+            if x.OperStatus.0 == 1 && x.IfType != 24 {
+                out.push(Adapter { index: x.Anonymous1.Anonymous.IfIndex, gateway: x.FirstGatewayAddress.as_ref().and_then(|g| ip(g.Address.lpSockaddr as *const _)), wifi: x.IfType == 71, ips });
             }
             a = x.Next;
         }
-        None
     }
+    out
+}
+
+fn best_index() -> u32 {
+    let mut best = 0u32;
+    unsafe { GetBestInterface(u32::from_ne_bytes([1, 1, 1, 1]), &mut best) };
+    best
+}
+
+/// İnternete çıkan kartın ağ geçidi ve Wi-Fi olup olmadığı.
+fn gateway() -> Option<(Ipv4Addr, bool)> {
+    let best = best_index();
+    adapters().into_iter().find(|a| a.index == best).and_then(|a| Some((a.gateway?, a.wifi)))
+}
+
+/// Telefonun ulaşabileceği ev ağı adresi. VPN açıkken internete çıkan kart VPN'dir; o yüzden ağ geçidi ev adresi olan
+/// kart öne alınır.
+fn pick_local(list: &[Adapter], best: u32) -> Option<Ipv4Addr> {
+    let home = |a: &Adapter| a.ips.iter().copied().find(|i| i.is_private());
+    let score = |a: &&Adapter| (a.gateway.is_some_and(|g| g.is_private()), a.index == best);
+    list.iter().filter(|a| home(a).is_some()).max_by_key(score).and_then(home)
+}
+pub fn local_ip() -> Option<Ipv4Addr> {
+    pick_local(&adapters(), best_index())
 }
 
 fn ping(to: Ipv4Addr, n: usize, step: &dyn Fn(usize)) -> Res<Vec<Option<f64>>> {
@@ -138,6 +164,15 @@ mod tests {
         // Ping'e yanıt vermeyen modem suçlanmaz.
         assert_eq!(verdict(Some(st(0.0, 0.0, 100.0)), st(18.0, 1.0, 0.0), false).0, "iyi");
         assert_eq!(verdict(None, st(0.0, 0.0, 100.0), false).0, "kötü");
+    }
+    #[test]
+    fn phone_address_ignores_vpn() {
+        let ip = |s: &str| s.parse::<Ipv4Addr>().unwrap();
+        let home = Adapter { index: 3, gateway: Some(ip("192.168.1.1")), wifi: false, ips: vec![ip("192.168.1.20")] };
+        let vpn = Adapter { index: 9, gateway: None, wifi: false, ips: vec![ip("10.8.0.2")] };
+        let radmin = Adapter { index: 12, gateway: Some(ip("26.0.0.1")), wifi: false, ips: vec![ip("26.1.2.3")] };
+        assert_eq!(pick_local(&[vpn, home, radmin], 9), Some(ip("192.168.1.20")));
+        assert_eq!(pick_local(&[], 1), None);
     }
     #[test]
     fn real_call_does_not_crash() {

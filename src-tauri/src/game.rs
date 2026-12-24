@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use windows::Win32::Foundation::*;
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::Threading::*;
@@ -197,6 +197,7 @@ pub fn watch(pm: std::path::PathBuf, emit: impl Fn(Value) + Send + Clone + 'stat
 }
 
 pub fn shutdown() {
+    live_stop();
     if let Some(s) = SESSION.lock().take() {
         end(s);
     }
@@ -241,6 +242,11 @@ pub struct Measure {
     pub limit: String,
     /// Takılınan sınır (FPS).
     pub cap: f64,
+    /// Oyunun bulunduğu ekran ve hızı.
+    pub screen: String,
+    pub hz: f64,
+    /// Sınır, oyunun bulunmadığı ekranın hızına eşit.
+    pub other: bool,
 }
 
 /// Oyunların, sürücülerin ve ekranların kullandığı yaygın sınırlar.
@@ -260,6 +266,14 @@ pub fn find_cap(fps: f64, steady: f64, gpu_bound: bool, hz: &[f64]) -> Option<f6
 
 fn display_hz() -> Vec<f64> {
     diag::displays().iter().filter_map(|d| d["hz"].as_f64()).collect()
+}
+
+/// Oyunun durduğu ekran: (ad, Hz) ve diğer ekranların hızları. Bulunamazsa ana ekran varsayılır.
+fn game_screen(list: &[Value], id: Option<&str>) -> (String, f64, Vec<f64>) {
+    let Some(me) = list.iter().find(|d| id.is_some() && d["id"].as_str() == id).or(list.first()) else { return (String::new(), 0.0, vec![]) };
+    let hz = |d: &Value| d["hz"].as_f64().unwrap_or(0.0);
+    let others = list.iter().filter(|d| d["id"] != me["id"]).map(hz).collect();
+    (diag::screen_name(me).into(), hz(me), others)
 }
 
 pub fn parse_csv(text: &str, hz: &[f64]) -> Res<Measure> {
@@ -300,9 +314,9 @@ static SAMPLING: Mutex<()> = Mutex::new(());
 fn sample(pm: &Path, exe: &str, secs: u32) -> Res<Measure> {
     let _one = SAMPLING.lock();
     let g = store::settings().games.into_iter().find(|g| g.exe == exe).ok_or("Oyun listede yok.")?;
-    if find_running(std::slice::from_ref(&g)).is_none() {
+    let Some((_, pid)) = find_running(std::slice::from_ref(&g)) else {
         return Err(format!("{} açık değil. Oyunu aç, maça ya da dünyaya gir, sonra ölç.", g.name));
-    }
+    };
     let (sha, _) = crate::vt::sha256(&pm.to_string_lossy()).map_err(|_| "Ölçüm aracı bulunamadı; Anka'yı yeniden kur.".to_string())?;
     if sha != PM_SHA {
         return Err("Ölçüm aracının imzası tutmuyor, güvenlik için çalıştırılmadı. Anka'yı yeniden kur.".into());
@@ -314,7 +328,16 @@ fn sample(pm: &Path, exe: &str, secs: u32) -> Res<Measure> {
         "--session_name", "AnkaOlcum", "--stop_existing_session", "--no_console_stats", "--no_track_input"])?;
     let text = std::fs::read_to_string(&csv).map_err(|_| "Kare yakalanamadı. Oyun önde miydi?".to_string())?;
     let _ = std::fs::remove_file(&csv);
-    let mut m = parse_csv(&text, &display_hz())?;
+    let (screen, hz, others) = game_screen(&diag::displays(), frameless::screen_of(pid).as_deref());
+    // Önce oyunun kendi ekranı; o tutmazsa diğer ekranın hızına takılmış olabilir.
+    let mut m = parse_csv(&text, &[hz])?;
+    if m.limit != "cap" || (m.cap - hz).abs() > 1.0 {
+        let o = parse_csv(&text, &others)?;
+        if o.limit == "cap" && others.contains(&o.cap) {
+            m = Measure { other: true, ..o };
+        }
+    }
+    (m.screen, m.hz) = (screen, hz);
     m.time = now();
     m.game = g.name;
     Ok(m)
@@ -343,6 +366,84 @@ pub fn measures() -> Vec<Measure> {
         }
     }
     all
+}
+
+// ---------- Canlı FPS (telefon ekranı ve ana sayfa) ----------
+
+struct Live { pid: u32, asked: Instant, data: Value }
+static LIVE: Lazy<Mutex<Option<Live>>> = Lazy::new(Default::default);
+
+/// Son bir saniyenin karelerinden FPS; %1 düşük değer son on saniyeden.
+pub fn live_stats(ms: &[f64]) -> Option<(f64, f64)> {
+    let (mut sum, mut n) = (0.0, 0);
+    for t in ms.iter().rev() {
+        sum += t;
+        n += 1;
+        if sum >= 1000.0 { break; }
+    }
+    if n < 5 { return None; }
+    let mut v = ms.to_vec();
+    v.sort_by(|a, b| b.total_cmp(a));
+    let k = (v.len() / 100).max(1);
+    Some((1000.0 * n as f64 / sum, 1000.0 * k as f64 / v[..k].iter().sum::<f64>()))
+}
+
+/// Açık oyunun anlık FPS'i. İlk çağrı ölçümü başlatır, 12 saniye sorulmazsa ölçüm kendiliğinden durur.
+pub fn live_fps(pm: &Path) -> Value {
+    let mut l = LIVE.lock();
+    if let Some(x) = l.as_mut() {
+        x.asked = Instant::now();
+        return x.data.clone();
+    }
+    if PROVING.load(Ordering::SeqCst) { return Value::Null; }
+    let Some((g, pid)) = find_running(&store::settings().games) else { return Value::Null };
+    if crate::vt::sha256(&pm.to_string_lossy()).map_or(true, |x| x.0 != PM_SHA) { return Value::Null; }
+    let Ok(mut child) = hidden(pm).args(["--process_id", &pid.to_string(), "--output_stdout", "--session_name", "AnkaCanli", "--stop_existing_session", "--no_console_stats", "--no_track_input", "--terminate_on_proc_exit"])
+        .stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn() else { return Value::Null };
+    let out = child.stdout.take().unwrap();
+    let first = json!({"game": g.name, "fps": null});
+    *l = Some(Live { pid: child.id(), asked: Instant::now(), data: first.clone() });
+    drop(l);
+    // Bekçi: kimse bakmıyorsa ölçümü kapat (oyun donsa, kare gelmese de).
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(Duration::from_secs(1));
+            let stop = LIVE.lock().as_ref().map_or(true, |x| x.asked.elapsed().as_secs() > 12);
+            if stop || child.try_wait().map_or(true, |s| s.is_some()) { break; }
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+        *LIVE.lock() = None;
+    });
+    std::thread::spawn(move || {
+        use std::io::BufRead;
+        let mut n = 0u64;
+        let (mut col, mut ms, mut total) = (None, std::collections::VecDeque::<f64>::new(), 0.0);
+        for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
+            let c: Vec<&str> = line.split(',').map(str::trim).collect();
+            let Some(i) = col else {
+                col = c.iter().position(|h| h.eq_ignore_ascii_case("MsBetweenPresents"));
+                continue;
+            };
+            let Some(t) = c.get(i).and_then(|v| v.parse::<f64>().ok()).filter(|t| *t > 0.0 && *t < 5000.0) else { continue };
+            ms.push_back(t);
+            total += t;
+            n += 1;
+            while total > 10_000.0 { total -= ms.pop_front().unwrap_or(total); }
+            if n % 20 == 0 {
+                if let (Some((f, low)), Some(x)) = (live_stats(ms.make_contiguous()), LIVE.lock().as_mut()) {
+                    x.data = json!({"game": g.name, "fps": f, "low1": low});
+                }
+            }
+        }
+    });
+    first
+}
+
+pub fn live_stop() {
+    if let Some(x) = LIVE.lock().take() {
+        let _ = run(sys32("taskkill.exe"), &["/PID", &x.pid.to_string(), "/F"]);
+    }
 }
 
 // ---------- Kanıtlı ayar: dene, ölç, yalnızca kazandıranı bırak ----------
@@ -566,6 +667,25 @@ mod tests {
         assert!(!store::settings().game_mode);
         crate::gpu::undo().unwrap();
         assert_eq!(crate::gpu::list()["items"], before);
+    }
+
+    #[test]
+    fn live_window() {
+        let v = vec![4.0; 1000];
+        assert_eq!(live_stats(&v).map(|x| x.0.round()), Some(250.0));
+        let mut v = vec![10.0; 500];
+        v.extend(vec![5.0; 200]);
+        assert_eq!(live_stats(&v).unwrap().0.round(), 200.0, "yalnızca son saniye");
+        assert!(live_stats(&[4.0]).is_none());
+    }
+
+    #[test]
+    fn uses_the_screen_the_game_is_on() {
+        let l = [json!({"id": "D1", "hz": 240, "primary": true}), json!({"id": "D2", "hz": 165, "primary": false})];
+        assert_eq!(game_screen(&l, Some("D1")), ("ana ekran".into(), 240.0, vec![165.0]));
+        assert_eq!(game_screen(&l, Some("D2")), ("yan ekran".into(), 165.0, vec![240.0]));
+        assert_eq!(game_screen(&l, None).1, 240.0, "bilinmiyorsa ana ekran");
+        assert_eq!(game_screen(&[], None).1, 0.0);
     }
 
     #[test]

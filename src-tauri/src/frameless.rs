@@ -276,6 +276,12 @@ struct Managed {
     corner: HWND,
     hook: HWINEVENTHOOK,
     classic: bool,
+    /// Yönetmeye başladığımızda Windows çerçevesi var mıydı? Yoksa çerçevesizlik "tam ekran" sayılmaz.
+    framed: bool,
+    /// Büyütülünce çubuğunu ekrana sabitleyen uygulama: kaydırmak işe yaramaz, çalışma alanını normal pencereyle doldururuz.
+    clamps: bool,
+    /// Büyütülmüş gibi gösterilen pencerenin dönülecek normal yeri.
+    filled: Option<RECT>,
     /// Üstten kesilecek ek pay (%100 ölçekte piksel).
     extra: i32,
     /// Büyütülmüş pencerenin biz kaydırmadan önceki yeri.
@@ -292,7 +298,7 @@ struct Managed {
 struct Ui {
     managed: HashMap<isize, Managed>,
     /// Kendini ısrarla geri taşıyan pencereler: kavga etmek yerine rahat bırak.
-    gave_up: HashSet<isize>,
+    gave_up: HashMap<isize, Instant>,
     /// düğme penceresi -> hedef pencere
     owner: HashMap<isize, isize>,
     hover: Option<(isize, Zone)>,
@@ -309,12 +315,68 @@ thread_local!(static UI: RefCell<Ui> = RefCell::new(Ui::default()));
 static THREAD: AtomicU32 = AtomicU32::new(0);
 static MANAGED: parking_lot::Mutex<(Vec<isize>, Vec<isize>)> = parking_lot::Mutex::new((vec![], vec![]));
 
+/// Son olaylar; yalnızca kullanıcı "tanı bilgisi" isterse görünür.
+static NOTES: parking_lot::Mutex<Vec<String>> = parking_lot::Mutex::new(vec![]);
+fn note(s: String) {
+    let mut n = NOTES.lock();
+    if n.last() != Some(&s) {
+        n.push(s);
+    }
+    let extra = n.len().saturating_sub(30);
+    n.drain(..extra);
+}
+
+/// Sorun bildirimi için: pencere ölçüleri ve kararlar. Pencere başlıkları kişisel bilgi içerebileceğinden yazılmaz.
+pub fn report() -> String {
+    let cfg = store::settings().frameless;
+    let (man, gave) = MANAGED.lock().clone();
+    let r = |r: RECT| format!("{},{} {}x{}", r.left, r.top, r.right - r.left, r.bottom - r.top);
+    let mut out = vec![format!("Anka {} | açık={} kapsam={} yöntem={} iş parçacığı={}", env!("CARGO_PKG_VERSION"), cfg.enabled, cfg.scope, cfg.style, THREAD.load(Ordering::SeqCst) != 0)];
+    for d in crate::diag::displays() {
+        out.push(format!("ekran {}x{} @{},{} {} Hz ana={}", d["w"], d["h"], d["x"], d["y"], d["hz"], d["primary"]));
+    }
+    for h in top_windows() {
+        unsafe {
+            if !IsWindowVisible(h).as_bool() || cloaked(h) {
+                continue;
+            }
+            let exe = exe_name(pid_of(h));
+            let key = h.0 as isize;
+            let st = if man.contains(&key) { State::Managed } else { inspect(h, &exe, &cfg) };
+            if st == State::Ignore {
+                continue;
+            }
+            let mut wr = RECT::default();
+            let _ = GetWindowRect(h, &mut wr);
+            out.push(format!("{exe} [{}] {st:?}{} stil={:08x} ek={:08x} pencere=({}) içerik=({}) alan=({}) büyük={} dpi={} kural={:?} kesme={:?}", class(h), if gave.contains(&key) { " BIRAKILDI" } else { "" },
+                style(h), GetWindowLongPtrW(h, GWL_EXSTYLE) as u32, r(wr), r(client_rect(h)), r(work_area(h).0), IsZoomed(h).as_bool(), GetDpiForWindow(h), cfg.rules.get(&exe.to_lowercase()), cfg.trim.get(&exe.to_lowercase())));
+        }
+    }
+    out.extend(NOTES.lock().iter().map(|n| format!("olay: {n}")));
+    out.join("\n")
+}
+
+/// Sürecin en büyük penceresinin bulunduğu ekranın aygıt adı.
+pub fn screen_of(pid: u32) -> Option<String> {
+    unsafe {
+        let area = |h: &HWND| { let mut r = RECT::default(); let _ = GetWindowRect(*h, &mut r); (r.right - r.left) as i64 * (r.bottom - r.top) as i64 };
+        let h = top_windows().into_iter().filter(|h| pid_of(*h) == pid && IsWindowVisible(*h).as_bool()).max_by_key(area)?;
+        let mut mi = MONITORINFOEXW::default();
+        mi.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
+        if !GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut mi as *mut _ as *mut MONITORINFO).as_bool() {
+            return None;
+        }
+        let n = mi.szDevice.iter().position(|c| *c == 0).unwrap_or(32);
+        Some(String::from_utf16_lossy(&mi.szDevice[..n]))
+    }
+}
+
 fn hw(v: isize) -> HWND {
     HWND(v as *mut _)
 }
 
 fn publish() {
-    UI.with_borrow(|u| *MANAGED.lock() = (u.managed.keys().copied().collect(), u.gave_up.iter().copied().collect()));
+    UI.with_borrow(|u| *MANAGED.lock() = (u.managed.keys().copied().collect(), u.gave_up.keys().copied().collect()));
 }
 
 unsafe fn work_area(h: HWND) -> (RECT, RECT) {
@@ -408,7 +470,7 @@ unsafe fn manage(h: HWND, soft: bool, exe: &str, cfg: &store::Frameless) {
                 u.owner.insert(o.0 as isize, h.0 as isize);
             }
         }
-        u.managed.insert(h.0 as isize, Managed { soft, bar, corner, hook, classic, extra, natural: None, crop: None, asked: None, fights: vec![], anchor: RECT::default() });
+        u.managed.insert(h.0 as isize, Managed { soft, bar, corner, hook, classic, framed: style(h) & WS_CAPTION.0 == WS_CAPTION.0, clamps: false, filled: None, extra, natural: None, crop: None, asked: None, fights: vec![], anchor: RECT::default() });
     });
     sync(h);
 }
@@ -439,7 +501,10 @@ unsafe fn unmanage(h: HWND) {
     if m.crop.is_some() {
         set_crop(h, None);
     }
-    if let Some(r) = m.natural.filter(|_| IsZoomed(h).as_bool()) {
+    if let Some(back) = m.filled {
+        place(h, back);
+        let _ = ShowWindowAsync(h, SW_MAXIMIZE);
+    } else if let Some(r) = m.natural.filter(|_| IsZoomed(h).as_bool()) {
         place(h, r);
     }
 }
@@ -477,7 +542,9 @@ unsafe fn sync(h: HWND) {
 /// düğmeler doğrudan hedef konuma çizilir.
 unsafe fn sync_at(h: HWND, at: Option<RECT>) {
     let key = h.0 as isize;
-    let Some((bar, corner, soft, extra, crop)) = UI.with_borrow(|u| u.managed.get(&key).map(|m| (m.bar, m.corner, m.soft, m.extra, m.crop))) else { return };
+    let Some((bar, corner, soft, extra, crop, framed, clamps, filled)) =
+        UI.with_borrow(|u| u.managed.get(&key).map(|m| (m.bar, m.corner, m.soft, m.extra, m.crop, m.framed, m.clamps, m.filled)))
+    else { return };
     if !IsWindow(Some(h)).as_bool() {
         return unmanage(h);
     }
@@ -488,11 +555,17 @@ unsafe fn sync_at(h: HWND, at: Option<RECT>) {
     let hide = |o: HWND| {
         let _ = ShowWindow(o, SW_HIDE);
     };
-    let zoomed = IsZoomed(h).as_bool();
+    let real_zoom = IsZoomed(h).as_bool();
     let (work, mon) = work_area(h);
     let c = client_rect(h);
+    if real_zoom && clamps {
+        // Win+Yukarı gibi yollarla gerçekten büyütüldü: yine doldurulmuş normal pencereye çevir.
+        fill(h);
+        return;
+    }
+    let zoomed = real_zoom || filled.is_some();
     // Oyun tam ekrana geçti: kırpma ve düğmeler çekilsin.
-    let full = at.is_none() && (style(h) & WS_CAPTION.0 != WS_CAPTION.0 || (!zoomed && c.left <= mon.left && c.top <= mon.top && c.right >= mon.right && c.bottom >= mon.bottom));
+    let full = at.is_none() && ((framed && style(h) & WS_CAPTION.0 != WS_CAPTION.0) || (!zoomed && c.left <= mon.left && c.top <= mon.top && c.right >= mon.right && c.bottom >= mon.bottom));
     if !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() || cloaked(h) || full {
         hide(bar);
         hide(corner);
@@ -509,7 +582,14 @@ unsafe fn sync_at(h: HWND, at: Option<RECT>) {
     let _ = GetWindowRect(h, &mut wr);
     let ins = insets(wr, c, (extra as f32 * scale(h)).round() as i32);
     let r = if zoomed {
-        if crop.is_some() {
+        if filled.is_some() {
+            // Normal pencere: çubuk bölgeyle kesilir, içerik yine çalışma alanını doldurur.
+            let cut = inner(RECT { left: 0, top: 0, right: wr.right - wr.left, bottom: wr.bottom - wr.top }, ins);
+            if crop != Some(cut) {
+                set_crop(h, Some(cut));
+                put(&|m| m.crop = Some(cut));
+            }
+        } else if crop.is_some() {
             set_crop(h, None);
             put(&|m| m.crop = None);
         }
@@ -523,9 +603,21 @@ unsafe fn sync_at(h: HWND, at: Option<RECT>) {
                 m.fights.retain(|t| t.elapsed().as_secs() < 10);
                 m.fights.push(Instant::now());
             });
-            if UI.with_borrow(|u| u.managed.get(&key).is_some_and(|m| m.fights.len() > 5)) {
+            let tries = UI.with_borrow(|u| u.managed.get(&key).map_or(0, |m| m.fights.len()));
+            if real_zoom && tries > 2 {
+                note(format!("{} kaydırmaya direndi, doldurma yöntemine geçildi", exe_name(pid_of(h))));
+                put(&|m| {
+                    m.clamps = true;
+                    m.natural = None;
+                    m.fights.clear();
+                });
+                fill(h);
+                return;
+            }
+            if tries > 6 {
+                note(format!("{} direniyor: istenen {want:?}, olan {wr:?}", exe_name(pid_of(h))));
                 unmanage(h);
-                UI.with_borrow_mut(|u| u.gave_up.insert(key));
+                UI.with_borrow_mut(|u| u.gave_up.insert(key, Instant::now()));
                 return publish();
             }
             place(h, want);
@@ -631,7 +723,7 @@ fn refresh() {
         if cfg.enabled {
             for h in top_windows() {
                 let key = h.0 as isize;
-                if UI.with_borrow(|u| u.managed.contains_key(&key) || u.gave_up.contains(&key)) {
+                if UI.with_borrow(|u| u.managed.contains_key(&key) || u.gave_up.get(&key).is_some_and(|t| t.elapsed().as_secs() < 60)) {
                     continue;
                 }
                 if !IsWindowVisible(h).as_bool() {
@@ -672,7 +764,39 @@ unsafe fn poll_reveal() {
     }
 }
 
+/// Çalışma alanını normal (büyütülmemiş) pencereyle doldur.
+unsafe fn fill(h: HWND) {
+    let mut wp = WINDOWPLACEMENT { length: std::mem::size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+    let _ = GetWindowPlacement(h, &mut wp);
+    let mut back = wp.rcNormalPosition;
+    // rcNormalPosition çalışma alanına göredir; ekran koordinatına çevir.
+    let (work, mon) = work_area(h);
+    let (dx, dy) = (work.left - mon.left, work.top - mon.top);
+    back = RECT { left: back.left + dx, top: back.top + dy, right: back.right + dx, bottom: back.bottom + dy };
+    UI.with_borrow_mut(|u| {
+        if let Some(m) = u.managed.get_mut(&(h.0 as isize)) {
+            m.filled = Some(back);
+            m.asked = None;
+            m.fights.clear();
+        }
+    });
+    if IsZoomed(h).as_bool() {
+        let _ = ShowWindow(h, SW_RESTORE);
+    }
+    sync(h);
+}
+
 unsafe fn toggle_max(t: HWND) {
+    let key = t.0 as isize;
+    let (clamps, filled) = UI.with_borrow(|u| u.managed.get(&key).map_or((false, None), |m| (m.clamps, m.filled)));
+    if let Some(back) = filled {
+        UI.with_borrow_mut(|u| u.managed.get_mut(&key).map(|m| m.filled = None));
+        place(t, back);
+        return sync_at(t, Some(back));
+    }
+    if clamps {
+        return fill(t);
+    }
     let c = if IsZoomed(t).as_bool() { SC_RESTORE } else { SC_MAXIMIZE };
     let _ = PostMessageW(Some(t), WM_SYSCOMMAND, WPARAM(c as usize), LPARAM(0));
 }
@@ -706,11 +830,16 @@ unsafe extern "system" fn wndproc(o: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 if !d.moved && dx.abs().max(dy.abs()) < 4 {
                     return LRESULT(0);
                 }
-                if !d.moved && !d.resize && IsZoomed(target).as_bool() {
+                let filled = UI.with_borrow_mut(|u| u.managed.get_mut(&t).filter(|_| !d.moved && !d.resize).and_then(|m| m.filled.take()));
+                if !d.moved && !d.resize && (filled.is_some() || IsZoomed(target).as_bool()) {
                     // Büyütülmüş pencere sürüklenince normal boyuna dönsün ve imlecin altında kalsın.
-                    let _ = ShowWindow(target, SW_RESTORE);
                     let mut r = RECT::default();
-                    let _ = GetWindowRect(target, &mut r);
+                    if let Some(back) = filled {
+                        r = back;
+                    } else {
+                        let _ = ShowWindow(target, SW_RESTORE);
+                        let _ = GetWindowRect(target, &mut r);
+                    }
                     let w = r.right - r.left;
                     let left = d.start.x - w + (BAR_W as f32 * scale(target)) as i32;
                     d.rect = RECT { left, top: d.start.y - 12, right: left + w, bottom: d.start.y - 12 + r.bottom - r.top };
@@ -1002,6 +1131,73 @@ mod tests {
                 assert_eq!(rect(h), r0, "büyütülmüş hâl aynen dönmeli");
                 DestroyWindow(h).unwrap();
             }
+        }
+    }
+
+    /// Büyütülünce içeriği her zaman ekranın 30 piksel altına sabitler: kaydırmak işe yaramaz.
+    unsafe extern "system" fn clamped(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+        if m == WM_NCCALCSIZE {
+            let r = &mut *(l.0 as *mut RECT);
+            if IsZoomed(h).as_bool() { *r = work_area(h).0; }
+            r.top += 30;
+            return LRESULT(0);
+        }
+        DefWindowProcW(h, m, w, l)
+    }
+
+    #[test]
+    fn stubborn_maximized_window_is_filled_instead() {
+        unsafe {
+            let inst = GetModuleHandleW(None).unwrap();
+            RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(wndproc), hInstance: inst.into(), lpszClassName: w!("AnkaOverlay"), ..Default::default() });
+            RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(clamped), hInstance: inst.into(), lpszClassName: w!("T4"), ..Default::default() });
+            let pump = || { let mut m = MSG::default(); while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() { DispatchMessageW(&m); } };
+            // Çerçevesiz stil: eskiden "tam ekran" sanılıp hiç dokunulmuyordu.
+            for st in [WS_OVERLAPPEDWINDOW, WS_OVERLAPPEDWINDOW & !WS_CAPTION] {
+                let Ok(h) = CreateWindowExW(WINDOW_EX_STYLE(0), w!("T4"), w!("Deneme"), st | WS_VISIBLE, 100, 100, 640, 480, None, None, Some(inst.into()), None) else { return };
+                pump();
+                let mut normal = RECT::default();
+                GetWindowRect(h, &mut normal).unwrap();
+                let _ = ShowWindow(h, SW_MAXIMIZE);
+                pump();
+                let cfg = store::Frameless { enabled: true, ..Default::default() };
+                manage(h, false, "robloxplayerbeta.exe", &cfg);
+                if !IsZoomed(h).as_bool() && UI.with_borrow(|u| u.managed[&(h.0 as isize)].filled.is_none()) {
+                    eprintln!("büyütülmüş hâl bu ekranda denenemedi"); // bkz. crop_and_restore_real_windows
+                    unmanage(h);
+                    DestroyWindow(h).unwrap();
+                    continue;
+                }
+                // İçerik payı, çerçeveli pencerede kendiliğinden bulunur; çerçevesizde bilinen 30 piksel eklenir. Burada çubuk zaten çerçevede.
+                UI.with_borrow_mut(|u| u.managed.get_mut(&(h.0 as isize)).unwrap().extra = 0);
+                let fits = || !far(client_rect(h), work_area(h).0);
+                for _ in 0..12 {
+                    if fits() { break; }
+                    std::thread::sleep(std::time::Duration::from_millis(320));
+                    sync(h);
+                    pump();
+                }
+                if !IsZoomed(h).as_bool() && UI.with_borrow(|u| u.managed.get(&(h.0 as isize)).is_none_or(|m| m.filled.is_none())) {
+                    eprintln!("büyütülmüş hâl bu ekranda denenemedi");
+                    unmanage(h);
+                    DestroyWindow(h).unwrap();
+                    continue;
+                }
+                assert!(fits(), "içerik {:?} alan {:?}\n{}", client_rect(h), work_area(h).0, NOTES.lock().join("\n"));
+                assert!(UI.with_borrow(|u| u.managed.contains_key(&(h.0 as isize)) && !u.gave_up.contains_key(&(h.0 as isize))));
+                if UI.with_borrow(|u| u.managed[&(h.0 as isize)].filled.is_some()) {
+                    toggle_max(h);
+                    pump();
+                    assert!(client_rect(h).right - client_rect(h).left < 700, "düğme normal boya döndürmeli: {:?}", client_rect(h));
+                    toggle_max(h);
+                    pump();
+                    assert!(fits(), "düğme yeniden doldurmalı");
+                }
+                unmanage(h);
+                pump();
+                DestroyWindow(h).unwrap();
+            }
+            assert!(!report().contains("Deneme"), "raporda pencere başlığı olmamalı");
         }
     }
 

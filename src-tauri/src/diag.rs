@@ -170,10 +170,20 @@ pub fn displays() -> Vec<Value> {
                 }
                 n += 1;
             }
-            out.push(json!({"w": cur.dmPelsWidth, "h": cur.dmPelsHeight, "hz": cur.dmDisplayFrequency, "max": max}));
+            let n = d.DeviceName.iter().position(|c| *c == 0).unwrap_or(32);
+            let pos = cur.Anonymous1.Anonymous2.dmPosition;
+            out.push(json!({"w": cur.dmPelsWidth, "h": cur.dmPelsHeight, "hz": cur.dmDisplayFrequency, "max": max, "x": pos.x, "y": pos.y,
+                "id": String::from_utf16_lossy(&d.DeviceName[..n]), "primary": d.StateFlags.0 & DISPLAY_DEVICE_PRIMARY_DEVICE.0 != 0}));
         }
     }
+    // Ana ekran her zaman ilk sırada.
+    out.sort_by_key(|d| d["primary"] != json!(true));
     out
+}
+
+/// "ana ekran" / "yan ekran"
+pub fn screen_name(d: &Value) -> &'static str {
+    if d["primary"] == json!(true) { "ana ekran" } else { "yan ekran" }
 }
 
 const PROBE: &str = r#"
@@ -269,7 +279,8 @@ pub fn findings(d: &Value) -> Vec<Finding> {
     for m in arr(&d["displays"]) {
         let (hz, max) = (n(&m["hz"]), n(&m["max"]));
         if max >= hz + 10.0 {
-            add("uyarı", format!("Ekranın {max:.0} Hz destekliyor ama {hz:.0} Hz'te çalışıyor"),
+            let who = if m["primary"].is_null() { "Ekranın" } else if m["primary"] == json!(true) { "Ana ekranın" } else { "Yan ekranın" };
+            add("uyarı", format!("{who} {max:.0} Hz destekliyor ama {hz:.0} Hz'te çalışıyor"),
                 "FPS'in kaç olursa olsun ekran bu hızdan fazlasını göstermez. Ayarlar > Gelişmiş ekran bölümünden yükselt; hissedeceğin en büyük fark bu olabilir.".into(),
                 "ms-settings:display-advanced", "Ekran ayarını aç");
         }

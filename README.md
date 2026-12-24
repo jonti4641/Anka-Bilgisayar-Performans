@@ -14,6 +14,7 @@ Windows 11 için performans, temizlik, güvenlik ve pencere aracı. Rust + Tauri
 | Uygulamalar | Edge, Kamera vb. kaldırma, başlangıç programları. Katalog: `ui/data/apps.json` | `apps.rs`, `startup.rs` |
 | Güvenlik | Kaspersky (`avp.com`) ve VirusTotal API v3 | `kaspersky.rs`, `vt.rs` |
 | Bağlantı | Modem ve internet gecikmesini ayrı ölçer, sorunun hangi tarafta olduğunu söyler | `net.rs` |
+| Telefon | Aynı arayüzü ev ağındaki telefona açar, canlı FPS gösterir. Varsayılan kapalı | `remote.rs`, `ui/remote.js` |
 | Pencereler | Başlık çubuğunu kırpar, düğmeleri bırakır (pencere stiline dokunmaz) | `frameless.rs` |
 
 ## Güncelleme yayınlama
@@ -21,7 +22,7 @@ Windows 11 için performans, temizlik, güvenlik ve pencere aracı. Rust + Tauri
 Uygulama açılırken bu deponun Releases sayfasına bakar (`update.rs`). Yeni sürüm için:
 
 1. `src-tauri/tauri.conf.json` ve `src-tauri/Cargo.toml` içindeki sürümü yükselt, derle.
-2. `v1.3.0` biçiminde etiketle bir yayın aç; adında `setup` geçen `.exe` ya da `Kurulum` geçen `.zip` dosyasını ekle.
+2. `v1.4.0` biçiminde etiketle bir yayın aç; adında `setup` geçen `.exe` ya da `Kurulum` geçen `.zip` dosyasını ekle.
 
 İndirilen dosya, GitHub'ın bildirdiği SHA-256 özetiyle karşılaştırılmadan çalıştırılmaz.
 
@@ -49,6 +50,7 @@ cargo tauri build --target x86_64-pc-windows-msvc
 - Arayüz arka uca komut ya da silinecek yol gönderemez; silinebilecek klasörler ve değiştirilebilecek ayarlar kodda sabittir.
 - Her ayar önce eski değeri `%LOCALAPPDATA%\Anka\backups.json` içine yazar.
 - VirusTotal anahtarı DPAPI ile şifrelenir. Dosya yalnızca açık onayla yüklenir.
+- Telefon bağlantısı 128 bitlik anahtar ister, yalnızca yerel ağdan ve sabit adresle yanıt verir; izinli komutlar `main.rs` içindeki `remote_call` listesindedir. Trafik şifreli değildir (HTTP).
 - Oyunlara ve diğer uygulamalara kod enjekte edilmez.
 
 Üçüncü taraf: Intel PresentMon 2.4.1 (MIT), Newsreader yazı tipi (OFL).

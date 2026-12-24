@@ -73,25 +73,39 @@ const head = (title, lead) => [h("h1", {}, title), h("p.lead", {}, lead)];
 const item = (t, d, ...right) => h("div.item", {}, h("div.grow", {}, h("div.t", {}, t), d && h("div.d", {}, d)), right);
 
 const ICON = {
+  phone: "M6 2h8a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1ZM9 15.5h2", more: "M4 10h.01M10 10h.01M16 10h.01",
   home: "M3 9.5 10 3l7 6.5V17h-5v-4H8v4H3z", scan: "M2 10h4l2-5 4 10 2-5h4", perf: "M3 14a7 7 0 1 1 14 0M10 14l4-5", game: "M6 7h8a4 4 0 0 1 4 4.5c0 4-3 4.5-5 1.5H7c-2 3-5 2.5-5-1.5A4 4 0 0 1 6 7ZM6 9v3M4.5 10.5h3M14 10.5h.01",
   gpu: "M2 5h15v9H2zM5 14v2.5M8 14v2.5M9.5 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM2 3v2",
   clean: "M4 6h12M8 6V3h4v3M5.5 6l1 11h7l1-11", apps: "M3 3h6v6H3zM11 3h6v6h-6zM3 11h6v6H3zM11 11h6v6h-6z", security: "M10 2l7 3v5c0 4-3 6.5-7 8-4-1.5-7-4-7-8V5z",
   net: "M2 8a12 12 0 0 1 16 0M5 11a7.5 7.5 0 0 1 10 0M8 14a3 3 0 0 1 4 0M10 16.5h.01",
   windows: "M2 4h16v12H2zM11 4v3h7", history: "M4 10a6 6 0 1 0 2-4.5L4 7M4 3.5V7h3.5M10 7v3.5l2.5 1.5", settings: "M3 6h8M15 6h2M3 14h2M9 14h8M11 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M5 14a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
 };
-const PAGES = [["home", "Ana sayfa"], ["scan", "Sorunlar"], ["perf", "Performans"], ["game", "Oyunlar"], ["gpu", "Ekran kartı"], ["clean", "Temizlik"], ["apps", "Uygulamalar"], ["security", "Güvenlik"], ["net", "Bağlantı"], ["windows", "Pencereler"], null, ["history", "Yapılanlar"], ["settings", "Ayarlar"]];
+const PAGES = [["home", "Ana sayfa"], ["scan", "Sorunlar"], ["perf", "Performans"], ["game", "Oyunlar"], ["gpu", "Ekran kartı"], ["clean", "Temizlik"], ["apps", "Uygulamalar"], ["security", "Güvenlik"], ["net", "Bağlantı"], ["windows", "Pencereler"], ["phone", "Telefon"], null, ["history", "Yapılanlar"], ["settings", "Ayarlar"]];
+const REMOTE = document.documentElement.dataset.remote === "1";
 const S = { page: "", scan: null, log: [], vt: null, live: [] };
 
 function rail() {
   const old = $("#links .ink"), ink = old || h("span.ink", { "aria-hidden": "true" });
-  $("#links").replaceChildren(ink, ...PAGES.map(p => p ? h("button", { "aria-current": S.page === p[0] && "page", onclick: () => go(p[0]) },
+  $("#links").replaceChildren(ink, ...PAGES.filter(p => !(REMOTE && p && p[0] === "phone")).map(p => p ? h("button", { "aria-current": S.page === p[0] && "page", onclick: () => go(p[0]) },
     h("span", { html: `<svg viewBox="0 0 20 20"><path d="${ICON[p[0]]}"/></svg>`, style: "display:contents" }), p[1],
     p[0] === "scan" && S.scan && S.scan.findings.length > 0 && h("span.n", {}, String(S.scan.findings.length))) : h("hr")));
+  drawTabs();
   const cur = $("#links [aria-current]");
   if (cur) ink.style.transform = `translateY(${cur.offsetTop}px)`;
 }
+/** Telefonda altta sekme çubuğu; geri kalan sayfalar "Diğer" altında. */
+const TABS = ["home", "scan", "game", "gpu"];
+function drawTabs() {
+  const icon = k => h("span", { html: `<svg viewBox="0 0 20 20"><path d="${ICON[k]}"/></svg>` });
+  const sheet = $("#sheet"), close = () => { sheet.hidden = true; };
+  $("#tabs").replaceChildren(...TABS.map(k => h("button", { "aria-current": S.page === k && "page", onclick: () => { close(); go(k); } }, icon(k), PAGES.find(p => p && p[0] === k)[1])),
+    h("button", { "aria-current": !TABS.includes(S.page) && "page", onclick: () => { sheet.hidden = !sheet.hidden; } }, icon("more"), "Diğer"));
+  sheet.replaceChildren(...PAGES.filter(p => p && !TABS.includes(p[0]) && !(REMOTE && p[0] === "phone")).map(p => h("button", { "aria-current": S.page === p[0] && "page", onclick: () => { close(); go(p[0]); } }, icon(p[0]), p[1])));
+}
 let turn = 0;
 async function go(page, focus) {
+  const order = PAGES.filter(Boolean).map(p => p[0]);
+  $("#page").style.setProperty("--dir", order.indexOf(page) >= order.indexOf(S.page) ? "1" : "-1");
   S.page = page;
   const my = ++turn;
   rail();
@@ -127,6 +141,7 @@ async function buildCommands() {
     goTo("Başlık çubuklarını kaldır", "Pencereler", "roblox çubuk pencere düğme kapatma logo", "windows"),
     goTo("FPS ölç", "Oyunlar", "valorant minecraft roblox kaç fps test karşılaştır", "game", "olc"),
     goTo("Ekran kartı sürücü ayarları", "Ekran kartı", "amd radeon adrenalin nvidia geforce vsync chill anti-lag fps sınırı driver sürücü", "gpu"),
+    goTo("Telefona bağla", "Telefon", "mobil telefon android iphone karekod qr ikinci ekran uzaktan", "phone"),
     goTo("Bağlantıyı test et", "Bağlantı", "ping gecikme lag internet modem wifi ışınlanma kayıp jitter", "net"),
     goTo("Güncelleme denetle", "Ayarlar", "yeni sürüm update versiyon", "settings"),
     goTo("Kanıtlı ayar yap", "Oyunlar", "dene ölç otomatik fps arttır optimize", "game", "kanit"),
@@ -179,6 +194,19 @@ function spark(vals) {
   const y = v.map(x => (39 - x * 0.36).toFixed(1));
   return `M-2 44L-2 ${y[0]}L` + y.map((q, i) => `${(100 * i / 59).toFixed(1)} ${q}`).join("L") + `L102 ${y[59]}L102 44Z`;
 }
+/** Sayıyı eski değerinden yenisine akıtır. */
+function count(el, to, fmt) {
+  const from = +(el.dataset.v || 0);
+  el.dataset.v = to;
+  if (document.documentElement.dataset.anim === "off" || document.hidden || Math.abs(to - from) < 1) { el.textContent = fmt(to); return; }
+  const t0 = performance.now(), my = el.count = (el.count || 0) + 1;
+  requestAnimationFrame(function step(t) {
+    if (el.count !== my) return;
+    const p = Math.min(1, Math.max(0, (t - t0) / 600)), e = 1 - (1 - p) ** 3;
+    el.textContent = fmt(from + (to - from) * e);
+    if (p < 1) requestAnimationFrame(step);
+  });
+}
 const meters = {};
 function meter(key, name) {
   const b = h("b", {}, "–"), sub = h("span.dim.sm", {}, "");
@@ -196,10 +224,35 @@ async function tick() {
   s.hidden = !l.session;
   if (l.session) s.textContent = `${l.session.game} açık. ${l.session.count} arka plan süreci kısıldı.`;
   if (S.page !== "home") return;
-  const set = (k, text, sub, f) => { const m = meters[k]; if (!m) return; m.b.textContent = text; m.sub.textContent = sub; m.path.setAttribute("d", spark(S.live.map(f))); };
-  set("cpu", "%" + int(l.cpu), "", x => x.cpu);
-  set("gpu", l.gpu == null ? "–" : "%" + int(l.gpu), "", x => x.gpu || 0);
-  set("ram", "%" + int(100 * l.ram_used / l.ram_total), `${size(l.ram_used)} / ${size(l.ram_total)}`, x => 100 * x.ram_used / x.ram_total);
+  const set = (k, val, sub, f) => { const m = meters[k]; if (!m) return; if (val == null) m.b.textContent = "–"; else count(m.b, val, v => "%" + int(v)); m.sub.textContent = sub; m.path.setAttribute("d", spark(S.live.map(f))); };
+  set("cpu", l.cpu, "", x => x.cpu);
+  set("gpu", l.gpu, "", x => x.gpu || 0);
+  set("ram", 100 * l.ram_used / l.ram_total, `${size(l.ram_used)} / ${size(l.ram_total)}`, x => 100 * x.ram_used / x.ram_total);
+}
+/** Oyun açıksa anlık FPS. Yalnızca ana sayfa görünürken ölçülür. */
+function liveCard(alive) {
+  const fps = h("b", {}, "–"), low = h("b", {}, "–"), name = h("span.t"), path = h("div.livegraph", { html: '<svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path/></svg>' });
+  const card = h("section.live", { hidden: true, "aria-label": "Canlı FPS" }, h("div.row", {}, h("i.pulse"), name), h("div.livenums", {}, h("div", {}, fps, h("span", {}, "FPS")), h("div", {}, low, h("span", {}, "En düşük %1"))), path);
+  const hist = [];
+  (async function loop() {
+    if (!alive()) return;
+    if (!document.hidden) {
+      const v = await api("live_fps").catch(() => null);
+      if (!alive()) return;
+      card.hidden = !v;
+      if (v) {
+        name.textContent = v.fps ? v.game : `${v.game} ölçülüyor…`;
+        if (v.fps) {
+          count(fps, v.fps, int); count(low, v.low1, int);
+          hist.push(v.fps); if (hist.length > 60) hist.shift();
+          const max = Math.max(...hist) * 1.05;
+          path.querySelector("path").setAttribute("d", spark(hist.map(x => 100 * x / max)));
+        }
+      } else hist.length = 0;
+      setTimeout(loop, v ? 1000 : 5000);
+    } else setTimeout(loop, 2000);
+  })();
+  return card;
 }
 async function drawTop(alive) {
   const box = h("div.list", {}, wait("Ölçülüyor…"));
@@ -229,6 +282,7 @@ const VIEW = {
         h("button.btn", { onclick: () => go("perf") }, "Performansı arttır"),
         h("button.btn", { onclick: () => go("clean") }, "Gereksiz dosyalar"),
         h("button.btn", { onclick: () => go("security") }, "Dosya tara")),
+      liveCard(alive),
       h("div.meters", {}, meter("cpu", "İşlemci"), meter("gpu", "Ekran kartı"), meter("ram", "Bellek")),
       h("h2", {}, "En çok yoranlar"), await drawTop(alive));
     tick();
@@ -256,7 +310,7 @@ const VIEW = {
       ["Windows", i.os && `${i.os} (${i.build})`], ["İşlemci", i.cpu && `${i.cpu}, ${i.cores} çekirdek`],
       ["Ekran kartı", arr(i.gpus).map(g => g.name).join(", ")],
       ["Bellek", ram.length && `${size(ram.reduce((a, r) => a + r.size, 0))}, ${ram.length} modül, ${ram[0].now} MT/s`],
-      ["Ekran", arr(i.displays).map(d => `${d.w}×${d.h} ${d.hz} Hz`).join(", ")],
+      ["Ekran", arr(i.displays).map(d => `${d.w}×${d.h} ${d.hz} Hz${d.primary && arr(i.displays).length > 1 ? " (ana)" : ""}`).join(", ")],
       ["Diskler", arr(i.disks).map(d => `${d.name} (${d.media})`).join(", ")],
       ["Antivirüs", arr(i.av).map(a => a.name).join(", ")]].filter(x => x[1]);
     put(head("Sorunlar", f.length ? "Önemliden önemsize doğru. Neyin neden sorun olduğunu altında okuyabilirsin." : "Bilgisayarında dikkat çeken bir sorun bulunmadı."),
@@ -310,10 +364,10 @@ const VIEW = {
       const lim = {
         gpu: "Sınırı ekran kartı koyuyor. Çözünürlüğü veya gölgeleri düşürmek Windows ayarlarından daha çok kazandırır.",
         cpu: "Sınırı işlemci koyuyor. Arka planı kısmak, RAM'i tam hızında çalıştırmak ve güç planı işe yarar.",
-        cap: `FPS ${int(last.cap)} sınırına takılı, ekran kartın boşta bekliyor. Bu sınır kalkmadan hiçbir ayar ortalamayı yükseltemez.`,
+        cap: last.other ? `Oyun ${int(last.hz)} Hz'lik ${last.screen}da ama FPS diğer ekranının hızına (${int(last.cap)}) takılı. Oyunu pencere yerine tam ekran yap. Sürmezse Windows'ta 240 Hz'lik ekranı ana ekran seç ya da oynarken diğer ekranı kapatıp dene.`.replace("240", int(last.hz)) : `FPS ${int(last.cap)} sınırına takılı, ekran kartın boşta bekliyor. Bu sınır kalkmadan hiçbir ayar ortalamayı yükseltemez.`,
       }[last.limit];
       const pct = (a, b, lim) => { const p = 100 * (a / b - 1); return h("span.num.sm" + (Math.abs(p) >= lim ? "" : ".dim"), { style: Math.abs(p) >= lim ? `color:var(--${p > 0 ? "ok" : "bad"})` : "" }, (p >= 0 ? "+%" : "−%") + Math.abs(p).toLocaleString("tr", { maximumFractionDigits: Math.abs(p) < 10 ? 1 : 0 })); };
-      return [h("div.t", { style: "margin:20px 0 10px" }, g), h("div.fps", {},
+      return [h("div.row", { style: "margin:20px 0 10px" }, h("span.t", {}, g), last.hz > 0 && h("span.tag", {}, `Ölçülen: ${last.screen}, ${int(last.hz)} Hz`)), h("div.fps", {},
         h("span"), h("span"), h("span.dim.sm", {}, "Ortalama"), h("span.dim.sm", {}, "En düşük %1"),
         v.map((m, i) => [h("div.trunc", { title: when(m.time) }, m.label), h("div.bar", {}, h("i", { style: `width:${100 * m.fps / max}%` }), h("i", { style: `width:${100 * m.low1 / max}%` })),
           h("div.num", {}, h("b", {}, int(m.fps)), " ", i > 0 && pct(m.fps, first.fps, 3)), h("div.num", {}, h("b", {}, int(m.low1)), " ", i > 0 && pct(m.low1, first.low1, 8))])),
@@ -539,7 +593,7 @@ const VIEW = {
     put(head("Pencereler", "Yükleniyor…"));
     let f = (await api("settings_get")).frameless;
     const set = async p => { f = { ...f, ...p }; await api("frameless_set", { enabled: f.enabled, scope: f.scope, style: f.style, reveal: !!f.reveal }); setTimeout(() => alive() && draw(), 700); };
-    const list = h("div.list");
+    const list = h("div.list"), box = h("textarea.log", { hidden: true, readonly: true, rows: "8", "aria-label": "Tanı bilgisi", style: "width:100%;white-space:pre" });
     const cls = { on: "ok", resist: "warn" };
     const names = { on: "Kaldırıldı", ready: "Klasik çubuk", own: "Kendi tasarımı", blocked: "Dokunulmaz", resist: "Direniyor" };
     const draw = async () => {
@@ -561,7 +615,8 @@ const VIEW = {
         h("div.item", {}, h("div.grow", {}, h("div.t", {}, "Düğmeler"), h("div.d", {}, "Altlarında uygulamanın kendi düğmesi kalıyorsa ikinciyi seç: imleci sağ üst köşeye götürünce çıkarlar.")), seg([["always", "Hep görünsün"], ["hover", "Köşeye gidince"]], f.reveal ? "hover" : "always", v => set({ reveal: v === "hover" }))),
         h("div.item", {}, h("div.grow", {}, h("div.t", {}, "Yöntem"), h("div.d", {}, "Boya, çubuğu bırakır ama uygulamanın rengine boyar. Roblox gibi çubuğunu kendi çizenlerde işe yaramaz.")), seg([["full", "Kaldır"], ["soft", "Boya"]], f.style, v => set({ style: v })))),
       h("p.dim.sm", { style: "margin-top:12px" }, "Düğmelerin solundaki noktalı alandan pencereyi sürükle, sağ alt köşeden boyutlandır. Valorant, CS2 ve Fortnite gibi hile korumalı oyunlara dokunulmaz."),
-      h("h2", {}, "Açık pencereler", h("button.btn.s.plain", { onclick: draw }, "Yenile")), list);
+      h("h2", {}, "Açık pencereler", h("button.btn.s.plain", { onclick: draw }, "Yenile")), list,
+      !REMOTE && h("div.row", { style: "margin-top:14px" }, h("button.btn.s", { onclick: async () => { const t = await api("frameless_report"); box.hidden = false; box.value = t; box.select(); try { await navigator.clipboard.writeText(t); toast("Tanı bilgisi kopyalandı."); } catch { toast("Kutudaki yazıyı Ctrl+C ile kopyala."); } } }, "Tanı bilgisini kopyala"), h("span.dim.sm", {}, "Çalışmayan bir uygulama varsa o açıkken bas. Pencere başlıkları eklenmez.")), box);
     await draw();
   },
 
@@ -599,17 +654,34 @@ const VIEW = {
     };
     put(head("Ayarlar", `Anka ${s.version}`),
       h("h2", { style: "margin-top:0" }, "Temalar", h("small", {}, `${THEMES.length} tema`)), grid("Anka"), h("h2", {}, "GitHub'ın sevilen temaları"), grid("GitHub"),
-      h("h2", {}, "Güncellemeler"), h("div.list", {},
+      !REMOTE && [h("h2", {}, "Güncellemeler"), h("div.list", {},
         item("Yeni sürüm çıkınca haber ver", "Anka açılırken GitHub'a bakar. İndirilen dosya kurulmadan önce doğrulanır.", sw(s.update_auto, "Yeni sürüm çıkınca haber ver", v => api("settings_set", { updateAuto: v }))),
-        item("Güncellemeleri denetle", s.update_rejected ? `Reddettiğin sürüm: ${s.update_rejected}. Denetleyince yine kurabilirsin.` : "Elle bakmak için.", chk, h("button.btn.s.plain", { onclick: () => api("open_known", { key: "releases" }) }, "Sürüm notları"))),
+        item("Güncellemeleri denetle", s.update_rejected ? `Reddettiğin sürüm: ${s.update_rejected}. Denetleyince yine kurabilirsin.` : "Elle bakmak için.", chk, h("button.btn.s.plain", { onclick: () => api("open_known", { key: "releases" }) }, "Sürüm notları")))],
       h("h2", {}, "Genel"), h("div.list", {},
         item("Animasyonlar", "Sayfa geçişleri ve küçük hareketler. Oyuna etkisi yoktur.", sw(s.animations, "Animasyonlar", async v => { await api("settings_set", { animations: v }); document.documentElement.dataset.anim = v ? "on" : "off"; })),
-        item("Windows ile açıl", "Oyun Modu ve bütünleşik pencere bilgisayar açılınca hazır olur.", sw(s.autostart, "Windows ile açıl", v => api("autostart", { on: v }))),
-        item("VirusTotal anahtarı", s.vt ? "Kayıtlı. Windows hesabına özel şifrelenir." : "Girilmedi.", s.vt ? h("button.btn.s", { onclick: async () => { await api("vt_key", { key: "" }); go("settings"); } }, "Anahtarı sil") : h("button.btn.s", { onclick: () => go("security", "vt") }, "Gir")),
-        item("Veri klasörü", "Yedekler, geçmiş ve ölçümler yalnızca bu bilgisayarda durur.", h("button.btn.s", { onclick: () => api("open_known", { key: "data" }) }, "Aç")),
-        item("Anka'dan çık", "Oyun Modu durur, pencereler eski hâline döner. Uyguladığın ayarlar kalır.", h("button.btn.s", { onclick: () => api("window_cmd", { cmd: "quit" }) }, "Çık")),
-        item("Anka'yı tamamen kaldır", "Programı ve bu bilgisayardaki bütün izlerini siler.", rm)),
+        !REMOTE && item("Windows ile açıl", "Oyun Modu ve bütünleşik pencere bilgisayar açılınca hazır olur.", sw(s.autostart, "Windows ile açıl", v => api("autostart", { on: v }))),
+        !REMOTE && item("VirusTotal anahtarı", s.vt ? "Kayıtlı. Windows hesabına özel şifrelenir." : "Girilmedi.", s.vt ? h("button.btn.s", { onclick: async () => { await api("vt_key", { key: "" }); go("settings"); } }, "Anahtarı sil") : h("button.btn.s", { onclick: () => go("security", "vt") }, "Gir")),
+        !REMOTE && item("Veri klasörü", "Yedekler, geçmiş ve ölçümler yalnızca bu bilgisayarda durur.", h("button.btn.s", { onclick: () => api("open_known", { key: "data" }) }, "Aç")),
+        !REMOTE && item("Anka'dan çık", "Oyun Modu durur, pencereler eski hâline döner. Uyguladığın ayarlar kalır.", h("button.btn.s", { onclick: () => api("window_cmd", { cmd: "quit" }) }, "Çık")),
+        !REMOTE && item("Anka'yı tamamen kaldır", "Programı ve bu bilgisayardaki bütün izlerini siler.", rm)),
       h("p.dim.sm", { style: "margin-top:18px" }, "FPS ölçümü Intel PresentMon (MIT lisansı) ile yapılır. Anka; Kaspersky, VirusTotal, AMD, NVIDIA, Microsoft veya oyun yapımcılarıyla bağlantılı değildir."));
+  },
+
+  async phone(put, alive) {
+    put(head("Telefon", "Yükleniyor…"));
+    const draw = r => {
+      const seen = r.on && r.seen != null && r.seen < 15;
+      put(head("Telefon", "Anka'yı telefonundan kullan. Oyun oynarken telefon ikinci ekranın olur: canlı FPS, işlemci, ekran kartı ve bütün sayfalar."),
+        h("div.list", {}, item("Telefon bağlantısı", "Yalnızca aynı ev ağındaki, karekodu okutan telefon bağlanabilir. iPhone ve Android'de çalışır, uygulama kurulmaz.", sw(r.on, "Telefon bağlantısı", async v => { draw(await api("remote_set", { on: v })); }))),
+        r.on && h("div.panel.pair", { style: "margin-top:14px" }, h("div.qr", { html: r.qr, role: "img", "aria-label": "Eşleştirme karekodu" }),
+          h("div", {}, h("div.row", {}, h("span.t", {}, seen ? "Telefon bağlı" : "Karekodu telefonunla okut"), seen && h("span.tag.ok", {}, "Bağlı")),
+            h("ol", {}, h("li", {}, "Telefonun, bilgisayarla aynı Wi-Fi ya da modemde olsun."), h("li", {}, "Telefonun kamerasıyla karekodu okut, çıkan bağlantıyı aç."), h("li", {}, "Tarayıcı menüsünden “Ana ekrana ekle” seç: uygulama gibi açılır.")),
+            h("p.dim.sm", {}, "Bağlanmıyorsa Kaspersky'de bu ağı “Güvenilir ağ” yap. Karekodu kimseyle paylaşma; paylaştıysan yenile."),
+            h("div.row", { style: "margin-top:14px" }, h("button.btn.s", { onclick: async () => { draw(await api("remote_renew")); toast("Eski karekod geçersiz oldu, telefonu yeniden eşleştir."); } }, "Karekodu yenile"), h("span.dim.sm.sel", {}, r.address)))),
+        h("p.dim.sm", { style: "margin-top:16px" }, "Dosya silme, uygulama kaldırma, güncelleme ve riskli ayarlar güvenlik için telefondan yapılamaz. Bağlantı şifrelenmediğinden yalnızca kendi ev ağında aç, kafe ve okul ağlarında açma."));
+    };
+    draw(await api("remote_status"));
+    (async function loop() { await new Promise(r => setTimeout(r, 4000)); if (!alive()) return; const r = await api("remote_status").catch(() => null); if (r && alive() && r.on) { const t = $(".pair .t"), ok = r.seen != null && r.seen < 15; if (t) t.textContent = ok ? "Telefon bağlı" : "Karekodu telefonunla okut"; } loop(); })();
   },
 
   async net(put, alive) {
@@ -715,5 +787,7 @@ document.addEventListener("contextmenu", e => { if (!e.target.closest("input,.se
   setTimeout(() => checkUpdate(false).catch(() => {}), 2500); // internet yoksa sessizce geç
   buildCommands();
   go("home");
+  if (REMOTE) document.title = "Anka Mobil";
+  setTimeout(() => $("#splash")?.remove(), document.documentElement.dataset.anim === "off" ? 0 : 1100);
   setInterval(tick, 1500);
 })();

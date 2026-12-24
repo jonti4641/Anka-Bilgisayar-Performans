@@ -9,6 +9,7 @@ mod guard;
 mod kaspersky;
 mod mc;
 mod net;
+mod remote;
 mod startup;
 mod store;
 mod tweaks;
@@ -24,7 +25,14 @@ type Out = Res<Value>;
 
 fn emitter(app: &tauri::AppHandle, topic: &'static str) -> impl Fn(Value) {
     let app = app.clone();
-    move |v| drop(app.emit(topic, v))
+    move |v| {
+        remote::push(topic, &v);
+        let _ = app.emit(topic, v);
+    }
+}
+
+fn presentmon(app: &tauri::AppHandle) -> Res<std::path::PathBuf> {
+    Ok(app.path().resource_dir().map_err(util::es)?.join("resources").join("PresentMon.exe"))
 }
 
 #[tauri::command(async)]
@@ -32,6 +40,10 @@ fn live() -> Value {
     let mut v = diag::live();
     v["session"] = game::status();
     v
+}
+#[tauri::command(async)]
+fn live_fps(app: tauri::AppHandle) -> Out {
+    Ok(game::live_fps(&presentmon(&app)?))
 }
 #[tauri::command(async)]
 fn top_processes() -> Value {
@@ -243,12 +255,12 @@ fn game_gpu(exe: String, on: bool) -> Res<()> {
 }
 #[tauri::command(async)]
 fn fps_measure(app: tauri::AppHandle, exe: String, label: String, secs: u32) -> Out {
-    let pm = app.path().resource_dir().map_err(util::es)?.join("resources").join("PresentMon.exe");
+    let pm = presentmon(&app)?;
     game::measure(&pm, &exe, &label, secs).map(|m| json!(m))
 }
 #[tauri::command(async)]
 fn prove(app: tauri::AppHandle, exe: String) -> Out {
-    let pm = app.path().resource_dir().map_err(util::es)?.join("resources").join("PresentMon.exe");
+    let pm = presentmon(&app)?;
     game::prove(&pm, &exe, 10, &emitter(&app, "prove"))
 }
 #[tauri::command(async)]
@@ -355,6 +367,85 @@ fn uninstall(app: tauri::AppHandle, undo: bool) -> Res<()> {
     quit(&app);
     Ok(())
 }
+#[tauri::command(async)]
+fn frameless_report() -> String {
+    frameless::report()
+}
+
+fn arg<T: serde::de::DeserializeOwned>(a: &Value, k: &str) -> Res<T> {
+    serde_json::from_value(a[k].clone()).map_err(|_| format!("eksik bilgi: {k}"))
+}
+
+/// Telefondan çağrılabilenler. Listede olmayan her şey reddedilir.
+fn remote_call(app: &tauri::AppHandle, cmd: &str, a: Value) -> Out {
+    let ok = |r: Res<()>| r.map(|_| Value::Null);
+    let app = app.clone();
+    match cmd {
+        "live" => Ok(live()),
+        "live_fps" => live_fps(app),
+        "top_processes" => Ok(top_processes()),
+        "diagnose" => Ok(diagnose()),
+        "tweak_list" => Ok(tweak_list()),
+        "tweak_recommended" => Ok(tweak_recommended()),
+        "tweak_set" => {
+            let id: String = arg(&a, "id")?;
+            if id != gpu::BACKUP && tweaks::find(&id)?.risk != "güvenli" {
+                return Err("Riskli ayarlar yalnızca bilgisayardan değiştirilebilir.".into());
+            }
+            ok(tweak_set(id, arg(&a, "on")?))
+        }
+        "clean_scan" => Ok(clean_scan()),
+        "big_files" => Ok(big_files()),
+        "startup_list" => Ok(startup_list()),
+        "startup_set" => ok(startup_set(arg(&a, "id")?, arg(&a, "on")?)),
+        "app_list" => app_list(),
+        "kav_status" => Ok(kav_status()),
+        "kav_scan" if a["kind"] == "quick" || a["kind"] == "full" => kav_scan(app, arg(&a, "kind")?, String::new()),
+        "kav_update" => kav_update(app),
+        "kav_cancel" => ok(kav_cancel()),
+        "vt_url" => vt_url(app, arg(&a, "url")?),
+        "windows_list" => Ok(windows_list()),
+        "frameless_set" => ok(frameless_set(arg(&a, "enabled")?, arg(&a, "scope")?, arg(&a, "style")?, arg(&a, "reveal")?)),
+        "games" => Ok(games()),
+        "game_mode" => ok(game_mode(arg(&a, "on")?)),
+        "guard_accept" => ok(guard_accept(arg(&a, "game")?)),
+        "fps_measure" => fps_measure(app, arg(&a, "exe")?, arg(&a, "label")?, arg(&a, "secs")?),
+        "prove" => prove(app, arg(&a, "exe")?),
+        "prove_cancel" => {
+            prove_cancel();
+            Ok(Value::Null)
+        }
+        "gpu_list" => Ok(gpu_list()),
+        "gpu_set" => ok(gpu_set(arg(&a, "id")?, arg(&a, "on")?)),
+        "gpu_recommended" => gpu_recommended(),
+        "net_test" => net_test(app),
+        "history" => Ok(history()),
+        "settings_get" => Ok(settings_get()),
+        "settings_set" => ok(settings_set(None, None, None, a["guard"].as_bool(), None)),
+        "update_check" => Ok(Value::Null),
+        _ => Err("Bu işlem güvenlik için yalnızca bilgisayardan yapılabilir.".into()),
+    }
+}
+fn remote_on(app: &tauri::AppHandle) -> Res<()> {
+    let h = app.clone();
+    remote::start(std::sync::Arc::new(move |c, a| remote_call(&h, c, a)))
+}
+#[tauri::command(async)]
+fn remote_status() -> Value {
+    remote::status()
+}
+#[tauri::command(async)]
+fn remote_set(app: tauri::AppHandle, on: bool) -> Out {
+    if on { remote_on(&app)? } else { remote::stop() }
+    store::update_settings(|s| s.remote = on)?;
+    store::log("telefon", if on { "Telefon bağlantısı açıldı" } else { "Telefon bağlantısı kapatıldı" }, "", None);
+    Ok(remote::status())
+}
+#[tauri::command(async)]
+fn remote_renew() -> Value {
+    remote::renew();
+    remote::status()
+}
 /// Arayüz adres değil anahtar gönderir; açılabilecekler burada sabittir.
 #[tauri::command(async)]
 fn open_known(key: String) -> Res<()> {
@@ -375,13 +466,14 @@ fn restart_pc() -> Res<()> {
 
 fn stays_in_background() -> bool {
     let s = store::settings();
-    s.game_mode || s.frameless.enabled
+    s.game_mode || s.frameless.enabled || s.remote
 }
 
 fn quit(app: &tauri::AppHandle) {
     game::shutdown();
     frameless::shutdown();
     let _ = kaspersky::cancel();
+    remote::stop();
     app.exit(0);
 }
 
@@ -433,11 +525,14 @@ fn main() {
                 show(h);
             }
             let pm = app.path().resource_dir()?.join("resources").join("PresentMon.exe");
-            game::watch(pm, { let h = h.clone(); move |v| drop(h.emit("guard", v)) });
+            game::watch(pm, { let h = h.clone(); move |v| { remote::push("guard", &v); let _ = h.emit("guard", v); } });
             if let Ok(d) = update::staging() {
                 let _ = std::fs::remove_dir_all(d); // önceki güncellemeden kalan kurulum dosyası
             }
             frameless::apply_settings();
+            if store::settings().remote {
+                let _ = remote_on(h); // ağ yoksa sessizce geç, Telefon sayfasından yeniden açılır
+            }
             Ok(())
         })
         .on_window_event(|w, e| {
@@ -450,7 +545,7 @@ fn main() {
             live, top_processes, diagnose, tweak_list, tweak_set, tweak_recommended, restore_point, clean_scan, clean_run, big_files, trash, reveal,
             app_list, app_remove, app_restore, startup_list, startup_set, kav_status, kav_scan, kav_update, kav_cancel, vt_key, vt_file, vt_upload, vt_url,
             pick, windows_list, frameless_set, frameless_rule, frameless_trim, games, game_mode, game_add, game_drop, game_gpu, fps_measure, prove, prove_cancel, gpu_list, gpu_set, gpu_recommended, mc_versions, mc_install,
-            settings_get, settings_set, autostart, history, update_check, update_reject, update_install, net_test, guard_accept, uninstall, open_known, restart_pc, window_cmd
+            settings_get, settings_set, autostart, history, update_check, update_reject, update_install, net_test, live_fps, frameless_report, remote_status, remote_set, remote_renew, guard_accept, uninstall, open_known, restart_pc, window_cmd
         ])
         .run(tauri::generate_context!())
         .expect("Anka başlatılamadı");

@@ -23,6 +23,9 @@ pub struct Settings {
     pub update_auto: bool,
     /// Kullanıcının "reddet" dediği sürüm; yalnızca elle denetlenince yeniden gösterilir.
     pub update_rejected: String,
+    /// Telefon bağlantısı açık mı ve eşleştirme anahtarı.
+    pub remote: bool,
+    pub remote_key: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -79,6 +82,8 @@ impl Default for Settings {
             guard: true,
             update_auto: true,
             update_rejected: String::new(),
+            remote: false,
+            remote_key: String::new(),
         }
     }
 }

@@ -7,7 +7,7 @@ const out = process.argv[2], ui = path.join(__dirname, "../ui"), rd = f => fs.re
     const p = await b.newPage({ viewport: { width: w, height: hh }, deviceScaleFactor: +process.env.DPR || 1 });
     p.on("pageerror", e => errs.push(e.message)); p.on("console", m => m.type() === "error" && errs.push(m.text()));
     await p.addInitScript(`window.__THEME__="${theme}";window.__UPD__=${upd};window.__TWEAKS__=${rd("data/tweaks.json")};window.__APPS__=${rd("data/apps.json")};${fs.readFileSync(path.join(__dirname, "mock.js"), "utf8")}`);
-    await p.goto("file://" + ui + "/index.html"); await p.waitForTimeout(300); return p;
+    await p.goto("file://" + ui + "/index.html"); await p.waitForTimeout(1300); return p;
   };
   const nav = async (p, t) => { await p.click(`#links >> text="${t}"`); await p.waitForTimeout(250); };
   const shot = (p, n) => p.screenshot({ path: `${out}/${n}.png` });
@@ -37,13 +37,13 @@ const out = process.argv[2], ui = path.join(__dirname, "../ui"), rd = f => fs.re
   await p.evaluate(() => { window.__PICK__ = "C:\\yeni.exe"; }); await p.click("text=Dosya seç ve ikisiyle tara"); await p.waitForTimeout(600); assert(await p.isVisible("text=daha önce görmemiş"));
   await nav(p, "Oyunlar"); await p.click("text=Sürümü seç ve hızlandır"); await p.waitForTimeout(150); assert.equal(await p.inputValue("#mc select"), "1.21.8"); await p.click("#mc >> text=Kur"); await p.waitForTimeout(300); assert(await p.isVisible("text=Anka 1.21.8"));
   // Sınıra takılı ölçüm işlemciye yüklenmemeli, takılma kazancı yazılmalı.
-  assert(await p.isVisible("text=165 sınırına takılı")); assert(await p.isVisible("text=+%43"));
+  assert(await p.isVisible("text=diğer ekranının hızına (165) takılı")); assert(await p.isVisible("text=Ölçülen: ana ekran, 240 Hz")); assert(await p.isVisible("text=+%43"));
   await p.click("text=Dene ve kanıtla"); await p.waitForTimeout(600); assert(await p.isVisible("text=Kazandırdı, bırakıldı")); await shot(p, "4c-kanit"); await p.locator("#olc").scrollIntoViewIfNeeded(); await p.evaluate(() => document.querySelector("#olc").scrollIntoView()); await shot(p, "4d-olcum");
   await nav(p, "Ekran kartı"); assert(await p.isVisible("text=Sürücün FPS'ini tutuyor")); await p.click("text=/Önerilen 2 ayarı/"); await p.waitForTimeout(400); assert(await p.isVisible("text=Hepsini geri al")); assert(!(await p.isVisible("text=Sürücün FPS'ini tutuyor")));
   await nav(p, "Bağlantı"); await p.click("text=Bağlantıyı test et"); await p.waitForTimeout(900); assert(await p.isVisible("text=Sorun evin içinde")); await shot(p, "4e-baglanti");
   // Güncelleme: Sonra -> kenarda kalır, tekrar açılır; Reddet -> sorulmaz ama elle denetlenince çıkar; Güncelle -> kurar.
   const u = await open("dracula", 1180, 780, true), box = u.locator("#update"), called = c => u.evaluate(c => window.__CALLS__.filter(x => x[0] === c).length, c);
-  await u.waitForTimeout(2900); assert(await box.isVisible()); assert(!(await box.textContent()).includes("SHA")); await shot(u, "15-guncelleme");
+  await u.waitForTimeout(1900); assert(await box.isVisible()); assert(!(await box.textContent()).includes("SHA")); await shot(u, "15-guncelleme");
   await box.locator("text=Sonra").click(); assert(!(await box.isVisible())); assert(await u.isVisible("#upnote")); await u.click("#upnote"); assert(await box.isVisible());
   await box.locator("text=Reddet").click(); await u.waitForTimeout(100); assert(!(await box.isVisible())); assert(!(await u.isVisible("#upnote"))); assert.equal(await called("update_reject"), 1);
   assert.equal(await u.evaluate(() => checkUpdate(false)), false, "reddedilen sürüm açılışta sorulmamalı");
@@ -58,6 +58,18 @@ const out = process.argv[2], ui = path.join(__dirname, "../ui"), rd = f => fs.re
   await u.evaluate(() => { document.documentElement.dataset.anim = "off"; }); await nav(u, "Ana sayfa"); assert.equal(await u.evaluate(() => document.querySelector("#page").getAnimations({ subtree: true }).filter(a => a.animationName !== "spin").length), 0, "kapalıyken hareket olmamalı");
   // Kaldırma: vazgeçince çağrılmaz, onaylayınca geri alma seçeneğiyle çağrılır.
   await nav(u, "Ayarlar"); const rm = u.locator(".item", { hasText: "tamamen kaldır" }).locator("button"); await rm.click(); await u.click("dialog >> text=Vazgeç"); assert.equal(await called("uninstall"), 0); await rm.click(); await shot(u, "10c-kaldir"); await u.click("dialog >> text=/^Kaldır$/"); await u.waitForTimeout(100); assert.equal(await called("uninstall"), 1);
+  await nav(p, "Pencereler"); await p.click("text=Tanı bilgisini kopyala"); await p.waitForTimeout(200); assert((await p.inputValue("textarea")).includes("Anka 1.3.0")); await shot(p, "8b-pencereler");
+  await nav(p, "Telefon"); await p.click('[aria-label="Telefon bağlantısı"]'); await p.waitForTimeout(400); assert(await p.isVisible(".qr svg")); await shot(p, "16-telefon");
+  await p.evaluate(() => { window.__LIVE__ = true; }); await nav(p, "Ana sayfa"); await p.waitForTimeout(4500); assert(+(await p.textContent(".live b")) > 380); await shot(p, "17-canli");
+  // Telefon görünümü: her sayfada yatay taşma olmamalı, dokunma alanları en az 38 piksel.
+  const m = await open("dark", 390, 844); await m.evaluate(() => { window.__LIVE__ = true; document.documentElement.dataset.remote = "1"; }); await m.waitForTimeout(1500);
+  const tab = async t => { const b = m.locator(`#tabs >> text="${t}"`); if (await b.count()) return b.click(); await m.click('#tabs >> text="Diğer"'); await m.waitForTimeout(260); if (t === "Performans") await shot(m, "m-diger"); await m.click(`#sheet >> text="${t}"`); };
+  await tab("Sorunlar"); await tab("Ana sayfa"); await m.waitForTimeout(3500); await shot(m, "m-ana");
+  for (const t of ["Sorunlar", "Oyunlar", "Ekran kartı", "Performans", "Temizlik", "Uygulamalar", "Güvenlik", "Bağlantı", "Pencereler", "Yapılanlar", "Ayarlar"]) {
+    await tab(t); await m.waitForTimeout(1000); await shot(m, "m-" + t.normalize("NFD").replace(/[^a-z]/gi, "").toLowerCase());
+    const w = await m.evaluate(() => { const p = document.querySelector("#page"); return [p.scrollWidth, p.clientWidth, [...document.querySelectorAll("#page button,#page select")].filter(b => b.offsetHeight && b.offsetHeight < 30).length]; });
+    assert(w[0] <= w[1], "telefonda taşma: " + t + w); assert.equal(w[2], 0, "küçük düğme: " + t);
+  }
   const l = await open("light"); await shot(l, "11-ana-acik"); for (const [t, n] of [["Performans", "12-performans-acik"], ["Pencereler", "13-pencereler-acik"]]) { await nav(l, t); await shot(l, n); }
   const s = await open("dark", 860, 600); await nav(s, "Oyunlar"); await shot(s, "14-kucuk"); assert(!(await s.evaluate(() => { const m = document.querySelector("#page"); return m.scrollWidth > m.clientWidth; })));
   await b.close(); assert.deepEqual(errs, []); console.log("tamam");

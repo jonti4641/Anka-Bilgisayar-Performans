@@ -2,11 +2,13 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Anka</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div id="splash" aria-hidden="true"><img src="assets/mark.svg" alt=""></div>
+<div id="offline" role="status">Bilgisayara ulaşılamıyor. Anka açık ve telefon aynı ağda olmalı.</div>
 <nav id="rail" aria-label="Bölümler">
   <div class="brand" data-tauri-drag-region><img src="assets/mark.svg" alt="" data-tauri-drag-region><span data-tauri-drag-region>Anka</span></div>
   <div id="links"></div>
@@ -20,6 +22,8 @@
   <button data-win="close" class="x" aria-label="Kapat"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10"/></svg></button>
 </div>
 <main id="page" tabindex="-1"></main>
+<div id="sheet" hidden></div>
+<nav id="tabs" aria-label="Bölümler"></nav>
 <dialog id="ask"></dialog>
 <aside id="update" hidden aria-label="Güncelleme"></aside>
 <div id="toasts" role="status" aria-live="polite"></div>
