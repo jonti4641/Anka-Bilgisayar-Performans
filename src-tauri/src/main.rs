@@ -2,6 +2,7 @@
 mod apps;
 mod clean;
 mod diag;
+mod discord;
 mod frameless;
 mod game;
 mod gpu;
@@ -368,6 +369,24 @@ fn uninstall(app: tauri::AppHandle, undo: bool) -> Res<()> {
     Ok(())
 }
 #[tauri::command(async)]
+fn discord_status() -> Value {
+    discord::status()
+}
+#[tauri::command(async)]
+fn discord_login(app: tauri::AppHandle) -> Out {
+    let p = discord::login()?;
+    show(&app); // tarayıcıdan Anka'ya geri dön
+    Ok(p)
+}
+#[tauri::command(async)]
+fn discord_cancel() {
+    discord::cancel()
+}
+#[tauri::command(async)]
+fn discord_logout() -> Res<()> {
+    discord::logout()
+}
+#[tauri::command(async)]
 fn frameless_report() -> String {
     frameless::report()
 }
@@ -420,6 +439,7 @@ fn remote_call(app: &tauri::AppHandle, cmd: &str, a: Value) -> Out {
         "gpu_recommended" => gpu_recommended(),
         "net_test" => net_test(app),
         "history" => Ok(history()),
+        "discord_status" => Ok(discord_status()),
         "settings_get" => Ok(settings_get()),
         "settings_set" => ok(settings_set(None, None, None, a["guard"].as_bool(), None)),
         "update_check" => Ok(Value::Null),
@@ -545,7 +565,7 @@ fn main() {
             live, top_processes, diagnose, tweak_list, tweak_set, tweak_recommended, restore_point, clean_scan, clean_run, big_files, trash, reveal,
             app_list, app_remove, app_restore, startup_list, startup_set, kav_status, kav_scan, kav_update, kav_cancel, vt_key, vt_file, vt_upload, vt_url,
             pick, windows_list, frameless_set, frameless_rule, frameless_trim, games, game_mode, game_add, game_drop, game_gpu, fps_measure, prove, prove_cancel, gpu_list, gpu_set, gpu_recommended, mc_versions, mc_install,
-            settings_get, settings_set, autostart, history, update_check, update_reject, update_install, net_test, live_fps, frameless_report, remote_status, remote_set, remote_renew, guard_accept, uninstall, open_known, restart_pc, window_cmd
+            settings_get, settings_set, autostart, history, update_check, update_reject, update_install, net_test, live_fps, discord_status, discord_login, discord_cancel, discord_logout, frameless_report, remote_status, remote_set, remote_renew, guard_accept, uninstall, open_known, restart_pc, window_cmd
         ])
         .run(tauri::generate_context!())
         .expect("Anka başlatılamadı");

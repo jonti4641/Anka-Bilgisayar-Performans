@@ -99,6 +99,14 @@ pub fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
+/// İşletim sisteminin güvenli üretecinden rastgele bayt.
+pub fn random_hex(n: usize) -> Res<String> {
+    use windows::Win32::Security::Cryptography::*;
+    let mut b = vec![0u8; n];
+    unsafe { BCryptGenRandom(None, &mut b, BCRYPT_USE_SYSTEM_PREFERRED_RNG) }.ok().map_err(es)?;
+    Ok(hex(&b))
+}
+
 pub fn unhex(s: &str) -> Option<Vec<u8>> {
     if s.len() % 2 != 0 || !s.is_ascii() {
         return None;

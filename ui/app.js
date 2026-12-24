@@ -276,7 +276,7 @@ const VIEW = {
     const box = askBox();
     box.firstChild.replaceWith(h("span", { html: '<svg viewBox="0 0 18 18"><circle cx="8" cy="8" r="5.5"/><path d="M12.200 12.200 16 16"/></svg>', style: "display:contents" }));
     const svg = box.querySelector("svg"); box.prepend(svg);
-    put(h("h1", {}, hi), h("p.lead", {}, lead), box,
+    put(h("h1", {}, S.me ? `${hi}, ${S.me.name}` : hi), h("p.lead", {}, lead), box,
       h("div.chips", {},
         h("button.btn.go", { onclick: () => { S.scan = null; go("scan"); } }, "Sorunları bul"),
         h("button.btn", { onclick: () => go("perf") }, "Performansı arttır"),
@@ -657,7 +657,7 @@ const VIEW = {
       !REMOTE && [h("h2", {}, "Güncellemeler"), h("div.list", {},
         item("Yeni sürüm çıkınca haber ver", "Anka açılırken GitHub'a bakar. İndirilen dosya kurulmadan önce doğrulanır.", sw(s.update_auto, "Yeni sürüm çıkınca haber ver", v => api("settings_set", { updateAuto: v }))),
         item("Güncellemeleri denetle", s.update_rejected ? `Reddettiğin sürüm: ${s.update_rejected}. Denetleyince yine kurabilirsin.` : "Elle bakmak için.", chk, h("button.btn.s.plain", { onclick: () => api("open_known", { key: "releases" }) }, "Sürüm notları")))],
-      h("h2", {}, "Genel"), h("div.list", {},
+      h("h2", {}, "Genel"), h("div.list", {}, discordItem(),
         item("Animasyonlar", "Sayfa geçişleri ve küçük hareketler. Oyuna etkisi yoktur.", sw(s.animations, "Animasyonlar", async v => { await api("settings_set", { animations: v }); document.documentElement.dataset.anim = v ? "on" : "off"; })),
         !REMOTE && item("Windows ile açıl", "Oyun Modu ve bütünleşik pencere bilgisayar açılınca hazır olur.", sw(s.autostart, "Windows ile açıl", v => api("autostart", { on: v }))),
         !REMOTE && item("VirusTotal anahtarı", s.vt ? "Kayıtlı. Windows hesabına özel şifrelenir." : "Girilmedi.", s.vt ? h("button.btn.s", { onclick: async () => { await api("vt_key", { key: "" }); go("settings"); } }, "Anahtarı sil") : h("button.btn.s", { onclick: () => go("security", "vt") }, "Gir")),
@@ -745,6 +745,26 @@ function theme(v, at) {
 }
 mq.onchange = () => theme(themePref);
 
+// ---------- Discord girişi (isteğe bağlı) ----------
+function face(me) {
+  return me.avatar && me.avatar.startsWith("data:image/png;base64,") ? h("img.face", { src: me.avatar, alt: "" }) : h("span.face", { "aria-hidden": "true" }, [...me.name][0].toLocaleUpperCase("tr"));
+}
+async function loadMe() {
+  const d = await api("discord_status").catch(() => null);
+  S.discord = !!(d && d.ready);
+  S.me = d && d.profile && d.profile.name ? d.profile : null;
+  const box = $("#me");
+  box.hidden = !S.me;
+  if (S.me) box.replaceChildren(face(S.me), h("span.trunc", {}, S.me.name));
+}
+function discordItem() {
+  if (S.me) return h("div.item", {}, face(S.me), h("div.grow", {}, h("div.t", {}, S.me.name), h("div.d", {}, "@" + S.me.user)), !REMOTE && h("button.btn.s", { onclick: async () => { await api("discord_logout"); await loadMe(); toast("Çıkış yapıldı, profil bu bilgisayardan silindi."); go("settings"); } }, "Çıkış yap"));
+  if (REMOTE || !S.discord) return null;
+  const b = h("button.btn.s.go", {}, "Discord ile giriş yap"), no = h("button.btn.s", { hidden: true, onclick: () => api("discord_cancel") }, "İptal");
+  b.onclick = () => busy(b, "Tarayıcıda onayla…", async () => { no.hidden = false; try { const me = await api("discord_login"); await loadMe(); toast(`Hoş geldin, ${me.name}.`); go("settings"); } finally { no.hidden = true; } });
+  return h("div.item", {}, h("div.grow", {}, h("div.t", {}, "Discord hesabı"), h("div.d", {}, "İsteğe bağlı. Yalnızca adın ve resmin alınır, bu bilgisayarda kalır. Giriş yapmadan da her şey çalışır.")), no, b);
+}
+
 // ---------- Güncelleme ----------
 async function checkUpdate(manual) {
   const u = await api("update_check", { manual: !!manual });
@@ -785,6 +805,7 @@ document.addEventListener("contextmenu", e => { if (!e.target.closest("input,.se
   try { const v = await api("settings_get"); S.version = v.version; document.documentElement.dataset.anim = v.animations ? "on" : "off"; theme(v.theme); } catch { /* varsayılan */ }
   on("guard", g => toast(`${g.game} normalden yavaş (${sgn(g.alert.fps)}). Oyunlar sayfasındaki Nöbetçi'de sebebi yazıyor.`, true));
   setTimeout(() => checkUpdate(false).catch(() => {}), 2500); // internet yoksa sessizce geç
+  await loadMe();
   buildCommands();
   go("home");
   if (REMOTE) document.title = "Anka Mobil";

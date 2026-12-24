@@ -15,6 +15,7 @@ Windows 11 için performans, temizlik, güvenlik ve pencere aracı. Rust + Tauri
 | Güvenlik | Kaspersky (`avp.com`) ve VirusTotal API v3 | `kaspersky.rs`, `vt.rs` |
 | Bağlantı | Modem ve internet gecikmesini ayrı ölçer, sorunun hangi tarafta olduğunu söyler | `net.rs` |
 | Telefon | Aynı arayüzü ev ağındaki telefona açar, canlı FPS gösterir. Varsayılan kapalı | `remote.rs`, `ui/remote.js` |
+| Discord girişi | İsteğe bağlı, yalnızca ad ve resim (OAuth2 + PKCE). `CLIENT_ID` boşken görünmez | `discord.rs` |
 | Pencereler | Başlık çubuğunu kırpar, düğmeleri bırakır (pencere stiline dokunmaz) | `frameless.rs` |
 
 ## Güncelleme yayınlama

@@ -49,6 +49,9 @@ const out = process.argv[2], ui = path.join(__dirname, "../ui"), rd = f => fs.re
   assert.equal(await u.evaluate(() => checkUpdate(false)), false, "reddedilen sürüm açılışta sorulmamalı");
   await nav(u, "Ayarlar"); await u.waitForTimeout(400); await shot(u, "10b-temalar"); await u.click("text=Şimdi denetle"); await u.waitForTimeout(200); assert(await box.isVisible());
   await box.locator("text=Güncelle").first().click(); await u.waitForTimeout(400); assert.equal(await called("update_install"), 1);
+  // Discord girişi isteğe bağlı: girişsiz çalışır, girince ad görünür, çıkınca silinir.
+  await u.evaluate(() => { document.querySelector("#update").hidden = true; }); await nav(u, "Ayarlar"); assert(!(await u.isVisible("#me"))); await u.click("text=Discord ile giriş yap"); await u.waitForTimeout(500); assert(await u.isVisible("#me")); await u.locator("text=@sahin").scrollIntoViewIfNeeded(); await shot(u, "18-discord");
+  await nav(u, "Ana sayfa"); assert((await u.textContent("h1")).endsWith(", Şahin")); await nav(u, "Ayarlar"); await u.click("text=Çıkış yap"); await u.waitForTimeout(400); assert(!(await u.isVisible("#me")));
   // Her tema: uygulanmalı, taşma ve hata olmamalı.
   const ids = await u.evaluate(() => THEMES.map(t => t.id)); assert(ids.length >= 20 && ids.length <= 25);
   await u.evaluate(() => { document.querySelector("#update").hidden = true; });

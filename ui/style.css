@@ -258,6 +258,10 @@ dialog .row{justify-content:flex-end;margin-top:22px}
 .qr svg{display:block;width:200px;height:200px;border-radius:10px}
 .pair ol{margin:10px 0 12px;padding-left:20px;display:grid;gap:4px}
 
+.face{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;object-fit:cover;background:var(--ember);color:var(--ember-ink);font-weight:600}
+#me{margin-top:auto;display:flex;align-items:center;gap:10px;padding:10px;font-size:13px;font-weight:600;min-width:0}
+#me[hidden]+#session{margin-top:auto}#me:not([hidden])~#session,#me:not([hidden])~#upnote{margin-top:0}
+
 /* Telefon */
 #tabs,#offline{display:none}
 #sheet{display:none}

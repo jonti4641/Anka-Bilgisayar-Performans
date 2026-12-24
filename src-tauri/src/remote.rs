@@ -46,11 +46,7 @@ fn token() -> String {
     renew_key()
 }
 fn renew_key() -> String {
-    use windows::Win32::Security::Cryptography::*;
-    let mut b = [0u8; 16];
-    let ok = unsafe { BCryptGenRandom(None, &mut b, BCRYPT_USE_SYSTEM_PREFERRED_RNG) }.is_ok();
-    assert!(ok, "rastgele sayı üretilemedi");
-    let t = hex(&b);
+    let t = random_hex(16).expect("rastgele sayı üretilemedi");
     let k = t.clone();
     let _ = store::update_settings(|s| s.remote_key = k);
     t
