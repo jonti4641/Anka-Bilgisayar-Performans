@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// Discord Developer Portal > OAuth2 > Client ID. Gizli değildir. Boşken giriş düğmesi görünmez.
-pub const CLIENT_ID: &str = "";
+pub const CLIENT_ID: &str = "1585737083107024938";
 const PORT: u16 = 47817;
 const FILE: &str = "discord.json";
 static BUSY: AtomicBool = AtomicBool::new(false);
