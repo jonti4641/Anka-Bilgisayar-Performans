@@ -338,6 +338,22 @@ pub fn undo(t: &Tweak) -> Res<()> {
     Ok(())
 }
 
+/// Kaldırmadan önce: Anka'nın değiştirdiği her ayarı geri alır. Geri alınamayanların açıklamasını döndürür.
+pub fn undo_all() -> Vec<String> {
+    let mut errs = vec![];
+    for id in store::backup_ids() {
+        let r = if id == crate::gpu::BACKUP { crate::gpu::undo() } else { find(&id).and_then(undo) };
+        if let Err(e) = r {
+            errs.push(format!("{id}: {e}"));
+        }
+    }
+    if power_active() == OURS {
+        let _ = power_set("381b4222-f694-41f0-9685-ff5bb260df2e");
+    }
+    let _ = run(sys32("powercfg.exe"), &["/delete", OURS]);
+    errs
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

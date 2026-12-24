@@ -5,11 +5,14 @@ mod diag;
 mod frameless;
 mod game;
 mod gpu;
+mod guard;
 mod kaspersky;
 mod mc;
+mod net;
 mod startup;
 mod store;
 mod tweaks;
+mod update;
 mod util;
 mod vt;
 
@@ -209,7 +212,7 @@ fn games() -> Value {
         v["gpu"] = json!(!g.path.is_empty() && game::gpu_pref(&g.path));
         v
     }).collect();
-    json!({"games": list, "mode": s.game_mode, "session": game::status(), "measures": game::measures()})
+    json!({"games": list, "mode": s.game_mode, "guard": s.guard, "watch": guard::summary(), "session": game::status(), "measures": game::measures()})
 }
 #[tauri::command(async)]
 fn game_mode(on: bool) -> Res<()> {
@@ -276,17 +279,20 @@ fn mc_install(app: tauri::AppHandle, version: String) -> Out {
 #[tauri::command(async)]
 fn settings_get() -> Value {
     let s = store::settings();
-    json!({"theme": s.theme, "frameless": s.frameless, "game_mode": s.game_mode, "kav_action": s.kav_action, "autostart": s.autostart, "vt": !s.vt_key.is_empty(), "gpu_undo": store::backup_get(gpu::BACKUP).is_some(), "version": env!("CARGO_PKG_VERSION")})
+    json!({"theme": s.theme, "frameless": s.frameless, "game_mode": s.game_mode, "kav_action": s.kav_action, "autostart": s.autostart, "animations": s.animations, "update_auto": s.update_auto, "update_rejected": s.update_rejected, "vt": !s.vt_key.is_empty(), "gpu_undo": store::backup_get(gpu::BACKUP).is_some(), "version": env!("CARGO_PKG_VERSION")})
 }
 #[tauri::command(async)]
-fn settings_set(theme: Option<String>, kav_action: Option<String>) -> Res<()> {
+fn settings_set(theme: Option<String>, kav_action: Option<String>, animations: Option<bool>, guard: Option<bool>, update_auto: Option<bool>) -> Res<()> {
     store::update_settings(|s| {
-        if let Some(t) = theme.filter(|t| ["system", "light", "dark"].contains(&t.as_str())) {
+        if let Some(t) = theme.filter(|t| t.len() < 40 && t.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')) {
             s.theme = t;
         }
         if let Some(k) = kav_action.filter(|k| ["report", "treat"].contains(&k.as_str())) {
             s.kav_action = k;
         }
+        s.animations = animations.unwrap_or(s.animations);
+        s.guard = guard.unwrap_or(s.guard);
+        s.update_auto = update_auto.unwrap_or(s.update_auto);
     })
 }
 #[tauri::command(async)]
@@ -309,6 +315,46 @@ fn autostart(on: bool) -> Res<()> {
 fn history() -> Value {
     json!(store::history())
 }
+#[tauri::command(async)]
+fn update_check(manual: bool) -> Out {
+    update::check(manual)
+}
+#[tauri::command(async)]
+fn update_reject(version: String) -> Res<()> {
+    store::update_settings(|s| s.update_rejected = version)
+}
+#[tauri::command(async)]
+fn update_install(app: tauri::AppHandle, version: String) -> Res<()> {
+    update::install(&version, &emitter(&app, "update"))?;
+    quit(&app);
+    Ok(())
+}
+#[tauri::command(async)]
+fn net_test(app: tauri::AppHandle) -> Out {
+    net::test(&emitter(&app, "net"))
+}
+#[tauri::command(async)]
+fn guard_accept(game: String) -> Res<()> {
+    guard::accept(&game)
+}
+/// Anka'yı ve bütün izlerini kaldırır. `undo`: değiştirilen Windows ve sürücü ayarları da eski hâline dönsün.
+#[tauri::command(async)]
+fn uninstall(app: tauri::AppHandle, undo: bool) -> Res<()> {
+    let un = std::env::current_exe().map_err(util::es)?.with_file_name("uninstall.exe");
+    if !un.exists() {
+        return Err("Kaldırıcı bulunamadı. Windows Ayarları > Uygulamalar'dan kaldır.".into());
+    }
+    game::shutdown();
+    if undo {
+        let errs = tweaks::undo_all();
+        if !errs.is_empty() {
+            return Err(format!("Bazı ayarlar geri alınamadı, Anka kaldırılmadı:\n{}", errs.join("\n")));
+        }
+    }
+    std::process::Command::new(un).args(["/P", "/DELETEAPPDATA"]).spawn().map_err(util::es)?;
+    quit(&app);
+    Ok(())
+}
 /// Arayüz adres değil anahtar gönderir; açılabilecekler burada sabittir.
 #[tauri::command(async)]
 fn open_known(key: String) -> Res<()> {
@@ -316,6 +362,7 @@ fn open_known(key: String) -> Res<()> {
         "ms-settings:display-advanced" | "ms-settings:appsfeatures" => key.as_str(),
         "devmgmt" => "devmgmt.msc",
         "vt-key" => "https://www.virustotal.com/gui/my-apikey",
+        "releases" => "https://github.com/jonti4641/Anka-Bilgisayar-Performans/releases",
         "data" => return apps::open(&util::data_dir().to_string_lossy()),
         _ => return Err("Bilinmeyen bağlantı.".into()),
     };
@@ -385,7 +432,11 @@ fn main() {
             if !std::env::args().any(|a| a == "--tray") {
                 show(h);
             }
-            game::watch();
+            let pm = app.path().resource_dir()?.join("resources").join("PresentMon.exe");
+            game::watch(pm, { let h = h.clone(); move |v| drop(h.emit("guard", v)) });
+            if let Ok(d) = update::staging() {
+                let _ = std::fs::remove_dir_all(d); // önceki güncellemeden kalan kurulum dosyası
+            }
             frameless::apply_settings();
             Ok(())
         })
@@ -399,7 +450,7 @@ fn main() {
             live, top_processes, diagnose, tweak_list, tweak_set, tweak_recommended, restore_point, clean_scan, clean_run, big_files, trash, reveal,
             app_list, app_remove, app_restore, startup_list, startup_set, kav_status, kav_scan, kav_update, kav_cancel, vt_key, vt_file, vt_upload, vt_url,
             pick, windows_list, frameless_set, frameless_rule, frameless_trim, games, game_mode, game_add, game_drop, game_gpu, fps_measure, prove, prove_cancel, gpu_list, gpu_set, gpu_recommended, mc_versions, mc_install,
-            settings_get, settings_set, autostart, history, open_known, restart_pc, window_cmd
+            settings_get, settings_set, autostart, history, update_check, update_reject, update_install, net_test, guard_accept, uninstall, open_known, restart_pc, window_cmd
         ])
         .run(tauri::generate_context!())
         .expect("Anka başlatılamadı");

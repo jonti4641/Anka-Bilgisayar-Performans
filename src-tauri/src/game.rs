@@ -27,6 +27,7 @@ struct Session {
     pid: u32,
     since: u64,
     touched: Vec<Touched>,
+    guarded: bool,
 }
 static SESSION: Lazy<Mutex<Option<Session>>> = Lazy::new(Default::default);
 
@@ -142,7 +143,7 @@ fn begin(game: store::Game, pid: u32) -> Session {
     }
     let touched = throttle_background(pid);
     store::log("oyun", format!("{} için Oyun Modu açıldı", game.name), format!("{} arka plan süreci kısıldı, {}", touched.len(), if power { "güç planı tam performansa alındı." } else { "güç planı değiştirilemedi." }), None);
-    Session { game, pid, since: now(), touched }
+    Session { game, pid, since: now(), touched, guarded: false }
 }
 
 fn end(s: Session) {
@@ -151,11 +152,11 @@ fn end(s: Session) {
     store::log("oyun", format!("{} kapandı, her şey eski hâline döndü", s.game.name), format!("{} dakika oynandı.", (now() - s.since) / 60), None);
 }
 
-pub fn watch() {
+pub fn watch(pm: std::path::PathBuf, emit: impl Fn(Value) + Send + Clone + 'static) {
     if data_dir().join("oyun-oturumu.json").exists() {
         restore_power();
     }
-    std::thread::spawn(|| loop {
+    std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_secs(4));
         if PROVING.load(Ordering::SeqCst) {
             continue;
@@ -165,6 +166,16 @@ pub fn watch() {
         let run = if cfg.game_mode { find_running(&cfg.games) } else { None };
         let same = matches!((&*s, &run), (Some(a), Some((_, pid))) if a.pid == *pid);
         if same {
+            // Nöbetçi: oyun oturduktan sonra, oturum başına bir kez.
+            if let Some(x) = s.as_mut().filter(|x| cfg.guard && !x.guarded && now() - x.since >= 240) {
+                x.guarded = true;
+                let (pm, exe, emit) = (pm.clone(), x.game.exe.clone(), emit.clone());
+                std::thread::spawn(move || {
+                    if let Ok(Some(a)) = sample(&pm, &exe, 20).and_then(|m| crate::guard::add(&m).map(|a| a.map(|a| json!({"game": m.game, "alert": a})))) {
+                        emit(a);
+                    }
+                });
+            }
             continue;
         }
         if let Some(old) = s.take() {
@@ -283,8 +294,11 @@ pub fn parse_csv(text: &str, hz: &[f64]) -> Res<Measure> {
     Ok(Measure { fps, low1: low, frames: n as u64, limit: limit.into(), cap: cap.unwrap_or(0.0), ..Default::default() })
 }
 
+static SAMPLING: Mutex<()> = Mutex::new(());
+
 /// Ölçer ama kaydetmez.
 fn sample(pm: &Path, exe: &str, secs: u32) -> Res<Measure> {
+    let _one = SAMPLING.lock();
     let g = store::settings().games.into_iter().find(|g| g.exe == exe).ok_or("Oyun listede yok.")?;
     if find_running(std::slice::from_ref(&g)).is_none() {
         return Err(format!("{} açık değil. Oyunu aç, maça ya da dünyaya gir, sonra ölç.", g.name));

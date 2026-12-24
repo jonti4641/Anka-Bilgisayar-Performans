@@ -17,6 +17,12 @@ pub struct Settings {
     pub vt_key: String,
     pub kav_action: String,
     pub autostart: bool,
+    pub animations: bool,
+    pub guard: bool,
+    /// Açılışta güncelleme sorulsun mu?
+    pub update_auto: bool,
+    /// Kullanıcının "reddet" dediği sürüm; yalnızca elle denetlenince yeniden gösterilir.
+    pub update_rejected: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -69,6 +75,10 @@ impl Default for Settings {
             vt_key: String::new(),
             kav_action: "report".into(),
             autostart: false,
+            animations: true,
+            guard: true,
+            update_auto: true,
+            update_rejected: String::new(),
         }
     }
 }
@@ -136,6 +146,10 @@ pub fn backup_drop(id: &str) -> Res<()> {
     let mut b = BACKUPS.lock();
     b.remove(id);
     save("backups.json", &*b)
+}
+
+pub fn backup_ids() -> Vec<String> {
+    BACKUPS.lock().keys().cloned().collect()
 }
 
 pub fn log(kind: &str, title: impl Into<String>, detail: impl Into<String>, undo: Option<String>) {

@@ -24,6 +24,7 @@ const int = n => Math.round(n).toLocaleString("tr");
 const when = t => new Date(t * 1000).toLocaleString("tr", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 const base = p => p.split("\\").pop();
 const wait = text => h("div.empty", {}, h("i.spin"), text);
+const sgn = v => (v >= 0 ? "+%" : "−%") + Math.abs(v).toLocaleString("tr", { maximumFractionDigits: 0 });
 const errText = e => typeof e === "string" ? e : (e && e.message) || String(e);
 
 function toast(text, bad) {
@@ -72,18 +73,22 @@ const head = (title, lead) => [h("h1", {}, title), h("p.lead", {}, lead)];
 const item = (t, d, ...right) => h("div.item", {}, h("div.grow", {}, h("div.t", {}, t), d && h("div.d", {}, d)), right);
 
 const ICON = {
-  home: "M3 9.5 10 3l7 6.5V17h-5v-4H8v4H3z", scan: "M2 10h4l2-5 4 10 2-5h4", perf: "M3 14a7 7 0 1 1 14 0M10 14l4-5", game: "M6 7h8a4 4 0 0 1 4 4.5c0 4-3 4.500-5 1.500H7c-2 3-5 2.500-5-1.500A4 4 0 0 1 6 7ZM6 9v3M4.5 10.500h3M14 10.500h.01",
-  gpu: "M2 5h15v9H2zM5 14v2.500M8 14v2.500M9.5 12a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM2 3v2",
-  clean: "M4 6h12M8 6V3h4v3M5.5 6l1 11h7l1-11", apps: "M3 3h6v6H3zM11 3h6v6h-6zM3 11h6v6H3zM11 11h6v6h-6z", security: "M10 2l7 3v5c0 4-3 6.500-7 8-4-1.500-7-4-7-8V5z",
-  windows: "M2 4h16v12H2zM11 4v3h7", history: "M4 10a6 6 0 1 0 2-4.500L4 7M4 3.500V7h3.500M10 7v3.500l2.500 1.500", settings: "M3 6h8M15 6h2M3 14h2M9 14h8M11 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M5 14a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
+  home: "M3 9.5 10 3l7 6.5V17h-5v-4H8v4H3z", scan: "M2 10h4l2-5 4 10 2-5h4", perf: "M3 14a7 7 0 1 1 14 0M10 14l4-5", game: "M6 7h8a4 4 0 0 1 4 4.5c0 4-3 4.5-5 1.5H7c-2 3-5 2.5-5-1.5A4 4 0 0 1 6 7ZM6 9v3M4.5 10.5h3M14 10.5h.01",
+  gpu: "M2 5h15v9H2zM5 14v2.5M8 14v2.5M9.5 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM2 3v2",
+  clean: "M4 6h12M8 6V3h4v3M5.5 6l1 11h7l1-11", apps: "M3 3h6v6H3zM11 3h6v6h-6zM3 11h6v6H3zM11 11h6v6h-6z", security: "M10 2l7 3v5c0 4-3 6.5-7 8-4-1.5-7-4-7-8V5z",
+  net: "M2 8a12 12 0 0 1 16 0M5 11a7.5 7.5 0 0 1 10 0M8 14a3 3 0 0 1 4 0M10 16.5h.01",
+  windows: "M2 4h16v12H2zM11 4v3h7", history: "M4 10a6 6 0 1 0 2-4.5L4 7M4 3.5V7h3.5M10 7v3.5l2.5 1.5", settings: "M3 6h8M15 6h2M3 14h2M9 14h8M11 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M5 14a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
 };
-const PAGES = [["home", "Ana sayfa"], ["scan", "Sorunlar"], ["perf", "Performans"], ["game", "Oyunlar"], ["gpu", "Ekran kartı"], ["clean", "Temizlik"], ["apps", "Uygulamalar"], ["security", "Güvenlik"], ["windows", "Pencereler"], null, ["history", "Yapılanlar"], ["settings", "Ayarlar"]];
+const PAGES = [["home", "Ana sayfa"], ["scan", "Sorunlar"], ["perf", "Performans"], ["game", "Oyunlar"], ["gpu", "Ekran kartı"], ["clean", "Temizlik"], ["apps", "Uygulamalar"], ["security", "Güvenlik"], ["net", "Bağlantı"], ["windows", "Pencereler"], null, ["history", "Yapılanlar"], ["settings", "Ayarlar"]];
 const S = { page: "", scan: null, log: [], vt: null, live: [] };
 
 function rail() {
-  $("#links").replaceChildren(...PAGES.map(p => p ? h("button", { "aria-current": S.page === p[0] && "page", onclick: () => go(p[0]) },
+  const old = $("#links .ink"), ink = old || h("span.ink", { "aria-hidden": "true" });
+  $("#links").replaceChildren(ink, ...PAGES.map(p => p ? h("button", { "aria-current": S.page === p[0] && "page", onclick: () => go(p[0]) },
     h("span", { html: `<svg viewBox="0 0 20 20"><path d="${ICON[p[0]]}"/></svg>`, style: "display:contents" }), p[1],
     p[0] === "scan" && S.scan && S.scan.findings.length > 0 && h("span.n", {}, String(S.scan.findings.length))) : h("hr")));
+  const cur = $("#links [aria-current]");
+  if (cur) ink.style.transform = `translateY(${cur.offsetTop}px)`;
 }
 let turn = 0;
 async function go(page, focus) {
@@ -95,7 +100,15 @@ async function go(page, focus) {
   el.scrollTop = 0;
   const body = [];
   /** Sayfa bu arada değiştiyse geç gelen sonucu yazma. */
-  const put = (...x) => { if (my === turn) el.replaceChildren(...x.flat(9).filter(Boolean)); };
+  let first = true;
+  const put = (...x) => {
+    if (my !== turn) return;
+    el.replaceChildren(...x.flat(9).filter(Boolean));
+    // Giriş hareketi sayfa başına bir kez; veri gelince içerik ikinci kez zıplamasın.
+    el.classList.toggle("enter", first);
+    if (first) setTimeout(() => my === turn && el.classList.remove("enter"), 900);
+    first = false;
+  };
   try { await VIEW[page](put, () => my === turn); } catch (e) { put(h("div.panel", {}, h("p", {}, errText(e)))); }
   if (focus && my === turn) {
     const t = document.getElementById(focus);
@@ -114,6 +127,8 @@ async function buildCommands() {
     goTo("Başlık çubuklarını kaldır", "Pencereler", "roblox çubuk pencere düğme kapatma logo", "windows"),
     goTo("FPS ölç", "Oyunlar", "valorant minecraft roblox kaç fps test karşılaştır", "game", "olc"),
     goTo("Ekran kartı sürücü ayarları", "Ekran kartı", "amd radeon adrenalin nvidia geforce vsync chill anti-lag fps sınırı driver sürücü", "gpu"),
+    goTo("Bağlantıyı test et", "Bağlantı", "ping gecikme lag internet modem wifi ışınlanma kayıp jitter", "net"),
+    goTo("Güncelleme denetle", "Ayarlar", "yeni sürüm update versiyon", "settings"),
     goTo("Kanıtlı ayar yap", "Oyunlar", "dene ölç otomatik fps arttır optimize", "game", "kanit"),
     goTo("Minecraft'ı hızlandır", "Oyunlar", "sodium fabric mod fps", "game", "mc"),
     goTo("Oyun Modu", "Oyunlar", "oyun arka plan kıs fps", "game"),
@@ -123,7 +138,7 @@ async function buildCommands() {
     goTo("Kaspersky ile tara", "Güvenlik", "virüs antivirüs güvenlik tarama", "security"),
     goTo("Dosyayı VirusTotal'da sorgula", "Güvenlik", "virüs total exe zararlı kontrol link adres", "security", "vt"),
     goTo("Yapılanları geri al", "Yapılanlar", "undo eski geçmiş", "history"),
-    goTo("Koyu / açık tema", "Ayarlar", "karanlık tema renk", "settings"),
+    goTo("Tema değiştir", "Ayarlar", "karanlık koyu açık tema renk dracula nord animasyon", "settings"),
   ];
   try {
     for (const t of await api("tweak_list")) CMDS.push(goTo(t.title, "Performans", t.what, "perf", "t-" + t.id));
@@ -204,9 +219,9 @@ const VIEW = {
     const hi = hr < 5 ? "İyi geceler" : hr < 12 ? "Günaydın" : hr < 18 ? "İyi günler" : "İyi akşamlar";
     const n = S.scan && S.scan.findings.length;
     const lead = !S.scan ? "Bilgisayarını tarayayım, nerede zorlandığını birlikte görelim." : n ? `Son taramada ${n} konu bulundu.` : "Son taramada sorun çıkmadı.";
-    $("#page").className = "home";
+    $("#page").classList.add("home");
     const box = askBox();
-    box.firstChild.replaceWith(h("span", { html: '<svg viewBox="0 0 18 18"><circle cx="8" cy="8" r="5.500"/><path d="M12.200 12.200 16 16"/></svg>', style: "display:contents" }));
+    box.firstChild.replaceWith(h("span", { html: '<svg viewBox="0 0 18 18"><circle cx="8" cy="8" r="5.5"/><path d="M12.200 12.200 16 16"/></svg>', style: "display:contents" }));
     const svg = box.querySelector("svg"); box.prepend(svg);
     put(h("h1", {}, hi), h("p.lead", {}, lead), box,
       h("div.chips", {},
@@ -336,6 +351,11 @@ const VIEW = {
         sw(d.mode, "Oyun Modu", async v => { await api("game_mode", { on: v }); toast(v ? "Açık. Pencereyi kapatsan da saat yanındaki simgede çalışır." : "Kapatıldı."); }))),
       h("h2", { id: "kanit" }, "Kanıtlı ayar", h("small", {}, "2-3 dakika")), h("div.panel", {}, h("p.dim.sm", {}, "Anka ayarları sen oynarken tek tek açıp kapatır, her seferinde gerçek FPS'i ölçer. Yalnızca ölçülebilir kazanç vereni bırakır, vermeyeni geri alır. Oyunda sakin bir yerde ol ve süre boyunca aynı şeyi yap."),
         h("div.row", { style: "margin-top:14px" }, psel, prove, pstop), pout),
+      h("h2", {}, "Nöbetçi"), h("div.list", {}, h("div.item", {}, h("div.grow", {}, h("div.t", {}, "Oyunlarımı izle"), h("div.d", {}, "Oyun Modu açıkken her oyunun ortasında 20 saniye sessizce ölçer. Oyun kendi normalinin altına düşerse haber verir ve o arada bilgisayarda neyin değiştiğini söyler: sürücü, Windows güncellemesi, yeni başlangıç programı.")), sw(d.guard, "Nöbetçi", v => api("settings_set", { guard: v }))),
+        d.watch.map(w => h("div.item.top", {}, h("div.grow", {}, h("div.row", {}, h("span.t", {}, w.game), w.alert ? h("span.tag.bad", {}, "Normalden yavaş") : h("span.tag" + (w.count > 3 ? ".ok" : ".x"), {}, w.count > 3 ? "Normal" : `Öğreniyor, ${w.count} / 3`)),
+          h("div.d", {}, w.alert ? `Alıştığın ${int(w.alert.usual)} FPS, son oyunda ${int(w.fps)} (${sgn(w.alert.fps)}), takılma ölçüsü ${sgn(w.alert.low1)}.` : `Son oyunda ${int(w.fps)} FPS, en düşük %1 ${int(w.low1)}.`),
+          w.alert && h("div.w", {}, w.alert.changes.length ? "Bu arada değişenler: " + w.alert.changes.join("; ") + "." : "Sürücü, Windows ve başlangıç programlarında değişiklik yok. Oyunun kendi güncellemesi, ısınma ya da arka planda çalışan bir program olabilir.")),
+          w.alert && h("button.btn.s", { title: "Bu değeri yeni normal say", onclick: async () => { await api("guard_accept", { game: w.game }); go("game"); } }, "Sıfırla")))),
       h("h2", { id: "olc" }, "Elle FPS ölçümü"), h("div.panel", {}, h("p.dim.sm", {}, "Oyunda aynı yere geç, “önce” diye ölç. Ayarları uygula, aynı yerde “sonra” diye bir daha ölç. Ortalamada %3'ten, en düşük %1'de %8'den küçük farklar ölçüm oynamasıdır."),
         h("div.row", { style: "margin-top:14px" }, sel, label, mb), chart,
         chart.length > 0 && h("div.key", {}, h("span", {}, h("i.l"), "Ortalama"), h("span", {}, h("i"), "En düşük %1 (takılma hissi)"))),
@@ -377,7 +397,7 @@ const VIEW = {
       big.lastChild.replaceWith(f.length ? h("div.list", {}, f.map(x => {
         const row = h("div.item", {}, h("div.grow", {}, h("div.t.trunc", { title: x.path }, x.name), h("div.d", {}, `${x.hint}${x.days > 30 ? ` ${int(x.days / 30)} aydır değişmedi.` : ""}`)), h("span.num", {}, size(x.bytes)),
           h("button.btn.s.plain", { onclick: () => api("reveal", { path: x.path }).catch(e => toast(errText(e), true)) }, "Göster"),
-          h("button.btn.s", { onclick: e => busy(e.target, "", async () => { await api("trash", { path: x.path }); row.remove(); toast("Geri Dönüşüm Kutusu'na taşındı."); }) }, "Çöpe taşı"));
+          h("button.btn.s", { onclick: e => busy(e.target, "", async () => { await api("trash", { path: x.path }); row.classList.add("gone"); setTimeout(() => row.remove(), 230); toast("Geri Dönüşüm Kutusu'na taşındı."); }) }, "Çöpe taşı"));
         return row;
       })) : h("div.panel.empty", {}, "100 MB'tan büyük dosya yok."));
     };
@@ -559,15 +579,57 @@ const VIEW = {
       })) : h("div.panel.empty", {}, "Henüz bir şey yapılmadı."));
   },
 
-  async settings(put) {
+  async settings(put, alive) {
     const s = await api("settings_get");
-    put(head("Ayarlar", `Anka ${s.version}`), h("div.list", {},
-      item("Görünüm", "", seg([["system", "Windows gibi"], ["light", "Açık"], ["dark", "Koyu"]], s.theme, v => { theme(v); api("settings_set", { theme: v }); })),
-      item("Windows ile açıl", "Oyun Modu ve bütünleşik pencere bilgisayar açılınca hazır olur.", sw(s.autostart, "Windows ile açıl", v => api("autostart", { on: v }))),
-      item("VirusTotal anahtarı", s.vt ? "Kayıtlı. Windows hesabına özel şifrelenir." : "Girilmedi.", s.vt ? h("button.btn.s", { onclick: async () => { await api("vt_key", { key: "" }); go("settings"); } }, "Anahtarı sil") : h("button.btn.s", { onclick: () => go("security", "vt") }, "Gir")),
-      item("Veri klasörü", "Yedekler, geçmiş ve ölçümler bu bilgisayarda durur.", h("button.btn.s", { onclick: () => api("open_known", { key: "data" }) }, "Aç")),
-      item("Anka'dan çık", "Oyun Modu durur, pencereler eski hâline döner. Uyguladığın ayarlar kalır.", h("button.btn.s", { onclick: () => api("window_cmd", { cmd: "quit" }) }, "Çık"))),
-      h("p.dim.sm", { style: "margin-top:18px" }, "FPS ölçümü Intel PresentMon (MIT lisansı) ile yapılır. Anka; Kaspersky, VirusTotal, Microsoft veya oyun yapımcılarıyla bağlantılı değildir."));
+    let now = s.theme;
+    const cards = [["system", "Windows gibi", ""], ...THEMES.map(t => [t.id, t.name, t.group])];
+    const grid = g => h("div.themes", {}, cards.filter(c => c[2] === g || (g === "Anka" && c[0] === "system")).map(([id, name]) => {
+      const t = THEMES.find(x => x.id === (id === "system" ? (mq.matches ? "dark" : "light") : id)), c = t.c;
+      return h("button.theme", { "data-id": id, "aria-pressed": String(id === now), onclick: e => { now = id; theme(id, e); api("settings_set", { theme: id }); document.querySelectorAll(".theme").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.id === id))); } },
+        h("div.p", { style: `background:${c[0]}` }, h("i", { style: `background:${c[1]}` }), h("div", {}, h("b", { style: `background:${c[5]};width:62%` }), h("b", { style: `background:${c[6]};width:88%` }), h("b", { style: `background:${c[7]};width:38%;height:12px;margin-top:5px` }))), h("span", {}, name));
+    }));
+    const chk = h("button.btn.s", {}, "Şimdi denetle");
+    chk.onclick = () => busy(chk, "Bakılıyor…", async () => { if (!await checkUpdate(true)) toast(`En güncel sürümü kullanıyorsun (${s.version}).`); });
+    const rm = h("button.btn.s", {}, "Kaldır");
+    rm.onclick = async () => {
+      const box = h("input", { type: "checkbox", checked: true });
+      const p = confirmBox("Anka tamamen kaldırılsın mı?", "Program, geçmiş, ölçümler, yedekler ve kayıtlı VirusTotal anahtarı silinir. Kaldırdığın Windows uygulamaları geri gelmez.", "Kaldır");
+      $("#ask p").after(h("label.row", { style: "margin-top:16px;flex-wrap:nowrap" }, box, h("span", {}, "Anka'nın değiştirdiği Windows ve sürücü ayarlarını da eski hâline getir")));
+      if (await p) await busy(rm, "Kaldırılıyor…", () => api("uninstall", { undo: box.checked }));
+    };
+    put(head("Ayarlar", `Anka ${s.version}`),
+      h("h2", { style: "margin-top:0" }, "Temalar", h("small", {}, `${THEMES.length} tema`)), grid("Anka"), h("h2", {}, "GitHub'ın sevilen temaları"), grid("GitHub"),
+      h("h2", {}, "Güncellemeler"), h("div.list", {},
+        item("Yeni sürüm çıkınca haber ver", "Anka açılırken GitHub'a bakar. İndirilen dosya kurulmadan önce doğrulanır.", sw(s.update_auto, "Yeni sürüm çıkınca haber ver", v => api("settings_set", { updateAuto: v }))),
+        item("Güncellemeleri denetle", s.update_rejected ? `Reddettiğin sürüm: ${s.update_rejected}. Denetleyince yine kurabilirsin.` : "Elle bakmak için.", chk, h("button.btn.s.plain", { onclick: () => api("open_known", { key: "releases" }) }, "Sürüm notları"))),
+      h("h2", {}, "Genel"), h("div.list", {},
+        item("Animasyonlar", "Sayfa geçişleri ve küçük hareketler. Oyuna etkisi yoktur.", sw(s.animations, "Animasyonlar", async v => { await api("settings_set", { animations: v }); document.documentElement.dataset.anim = v ? "on" : "off"; })),
+        item("Windows ile açıl", "Oyun Modu ve bütünleşik pencere bilgisayar açılınca hazır olur.", sw(s.autostart, "Windows ile açıl", v => api("autostart", { on: v }))),
+        item("VirusTotal anahtarı", s.vt ? "Kayıtlı. Windows hesabına özel şifrelenir." : "Girilmedi.", s.vt ? h("button.btn.s", { onclick: async () => { await api("vt_key", { key: "" }); go("settings"); } }, "Anahtarı sil") : h("button.btn.s", { onclick: () => go("security", "vt") }, "Gir")),
+        item("Veri klasörü", "Yedekler, geçmiş ve ölçümler yalnızca bu bilgisayarda durur.", h("button.btn.s", { onclick: () => api("open_known", { key: "data" }) }, "Aç")),
+        item("Anka'dan çık", "Oyun Modu durur, pencereler eski hâline döner. Uyguladığın ayarlar kalır.", h("button.btn.s", { onclick: () => api("window_cmd", { cmd: "quit" }) }, "Çık")),
+        item("Anka'yı tamamen kaldır", "Programı ve bu bilgisayardaki bütün izlerini siler.", rm)),
+      h("p.dim.sm", { style: "margin-top:18px" }, "FPS ölçümü Intel PresentMon (MIT lisansı) ile yapılır. Anka; Kaspersky, VirusTotal, AMD, NVIDIA, Microsoft veya oyun yapımcılarıyla bağlantılı değildir."));
+  },
+
+  async net(put, alive) {
+    const out = h("div"), bar = h("div.progress", { hidden: true }, h("i")), go_ = h("button.btn.go", {}, "Bağlantıyı test et");
+    const draw = r => {
+      const cls = { iyi: "ok", orta: "warn", "kötü": "bad" }[r.level], f = v => v.toLocaleString("tr", { maximumFractionDigits: v < 10 ? 1 : 0 });
+      const max = Math.max(20, ...r.net_ms.filter(x => x != null), ...(r.home_ms || []).filter(x => x != null));
+      const side = (t, s, ms, none) => h("div.panel", { style: "margin:0" }, h("div.t", {}, t), !s || s.loss >= 100 ? h("p.dim.sm", { style: "margin-top:6px" }, none) : [
+        h("div.pings", { style: "margin:14px 0" }, ms.map((v, i) => h(v == null ? "i.x" : "i", { style: `height:${v == null ? 100 : Math.max(4, 100 * v / max)}%;animation-delay:${i * 8}ms` }))),
+        h("dl.kv", { style: "margin:0" }, [["Gecikme", `${f(s.avg)} ms`], ["Dalgalanma", `${f(s.jitter)} ms`], ["En kötü", `${f(s.worst)} ms`], ["Kayıp", `%${f(s.loss)}`]].map(([a, b]) => [h("dt", {}, a), h("dd.num", {}, b)]))]);
+      out.replaceChildren(h("div.panel", { style: "margin:14px 0 12px" }, h("div.row", {}, h("span.tag." + cls, {}, { ok: "İyi", warn: "Dikkat", bad: "Sorunlu" }[cls]), h("span.t", {}, r.title)), h("p.dim", { style: "margin-top:6px" }, r.detail)),
+        h("div.two", {}, side("Bilgisayarın → modem" + (r.wifi ? " (Wi-Fi)" : " (kablo)"), r.home, r.home_ms, "Modem ping'e yanıt vermiyor; bu çoğu modemde normaldir."), side("Bilgisayarın → internet", r.net, r.net_ms, "Yanıt gelmedi.")));
+    };
+    go_.onclick = () => busy(go_, "Ölçülüyor…", async () => {
+      bar.hidden = false;
+      const un = await on("net", p => { bar.firstChild.style.transform = `scaleX(${p.percent / 100})`; });
+      try { S.net = await api("net_test"); if (alive()) draw(S.net); } finally { un(); bar.hidden = true; bar.firstChild.style.transform = ""; }
+    });
+    put(head("Bağlantı", "Oyunda ışınlanma ya da gecikme varsa sorunun evde mi, internet hattında mı olduğunu bulur. Yaklaşık 15 saniye sürer."), h("div.row", {}, go_), bar, out);
+    if (S.net) draw(S.net);
   },
 };
 
@@ -588,7 +650,7 @@ function vtCard(v, vt) {
   }
   const eng = v.engines.filter(e => ["malicious", "suspicious", "undetected", "harmless"].includes(e.category));
   const n = Math.max(eng.length, 1);
-  const ticks = eng.map((e, i) => { const a = (i / n) * 2 * Math.PI - Math.PI / 2, r = e.category === "malicious" ? 66 : 74; return `<line class="${["malicious", "suspicious"].includes(e.category) ? e.category : ""}" x1="${(100 + r * Math.cos(a)).toFixed(1)}" y1="${(100 + r * Math.sin(a)).toFixed(1)}" x2="${(100 + 92 * Math.cos(a)).toFixed(1)}" y2="${(100 + 92 * Math.sin(a)).toFixed(1)}"/>`; }).join("");
+  const ticks = eng.map((e, i) => { const a = (i / n) * 2 * Math.PI - Math.PI / 2, r = e.category === "malicious" ? 66 : 74; return `<line style="animation-delay:${i * 9}ms" class="${["malicious", "suspicious"].includes(e.category) ? e.category : ""}" x1="${(100 + r * Math.cos(a)).toFixed(1)}" y1="${(100 + r * Math.sin(a)).toFixed(1)}" x2="${(100 + 92 * Math.cos(a)).toFixed(1)}" y2="${(100 + 92 * Math.sin(a)).toFixed(1)}"/>`; }).join("");
   const say = { temiz: "Hiçbir motor sorun görmedi.", "şüpheli": "Az sayıda motor işaretledi. Yanlış alarm olabilir; kaynağından emin değilsen açma.", "zararlı": "Birçok motor zararlı diyor. Açma, sil.", bilinmiyor: "Henüz sonuç yok." }[v.verdict];
   const kv = [["Tür", v.type], ["Tehdit adı", v.label], ["İmza", v.signer], ["Boyut", v.size && size(v.size)], ["Son inceleme", v.date && when(v.date)], ["SHA-256", v.sha256]].filter(x => x[1]);
   return h("div.panel", { style: "margin-top:12px" }, h("div.vt", {},
@@ -599,14 +661,58 @@ function vtCard(v, vt) {
 
 const mq = matchMedia("(prefers-color-scheme: dark)");
 let themePref = "system";
-function theme(v) { themePref = v; document.documentElement.dataset.theme = v === "system" ? (mq.matches ? "dark" : "light") : v; }
+/** at: tıklanan yer; yeni tema oradan yayılarak açılır. */
+function theme(v, at) {
+  themePref = v;
+  const t = THEMES.find(x => x.id === (v === "system" ? (mq.matches ? "dark" : "light") : v)) || THEMES[0], r = document.documentElement;
+  const set = () => { r.dataset.dark = t.dark ? "1" : "0"; r.dataset.fx = t.fx; THEME_VARS.forEach((k, i) => r.style.setProperty(k, t.c[i])); };
+  if (!at || !document.startViewTransition || r.dataset.anim === "off" || matchMedia("(prefers-reduced-motion: reduce)").matches) return set();
+  r.style.setProperty("--rx", at.clientX + "px");
+  r.style.setProperty("--ry", at.clientY + "px");
+  document.startViewTransition(set);
+}
 mq.onchange = () => theme(themePref);
+
+// ---------- Güncelleme ----------
+async function checkUpdate(manual) {
+  const u = await api("update_check", { manual: !!manual });
+  if (!u) return false;
+  S.update = u;
+  showUpdate();
+  return true;
+}
+function showUpdate() {
+  const u = S.update, box = $("#update"), note = $("#upnote");
+  const close = () => { box.hidden = true; };
+  const later = h("button.btn", { onclick: () => { close(); note.hidden = false; note.textContent = `Anka ${u.version} hazır`; } }, "Sonra");
+  const no = h("button.btn.plain", { onclick: async () => { await api("update_reject", { version: u.version }); close(); note.hidden = true; toast("Bu sürüm bir daha sorulmayacak. Ayarlar > Güncellemeler'den yine kurabilirsin."); } }, "Reddet");
+  const yes = h("button.btn.go", {}, "Güncelle");
+  const bar = h("div.progress", { hidden: true }, h("i"));
+  const info = h("p.sm.dim", {}, `Şu an ${S.version} kullanıyorsun. ${size(u.size)} indirilecek.`);
+  yes.onclick = async () => {
+    [yes, later, no].forEach(b => { b.disabled = true; });
+    bar.hidden = false;
+    const un = await on("update", p => { bar.firstChild.style.transform = `scaleX(${p.percent / 100})`; info.textContent = p.percent < 100 ? `İndiriliyor, %${p.percent}` : "Doğrulanıyor…"; });
+    try { await api("update_install", { version: u.version }); info.textContent = "Kuruluyor. Anka kapanıp yeni sürümle açılacak."; }
+    catch (e) { toast(errText(e), true); bar.hidden = true; [yes, later, no].forEach(b => { b.disabled = false; }); info.textContent = "Kurulamadı, tekrar deneyebilirsin."; }
+    finally { un(); }
+  };
+  // Notlar düz metin gösterilir; başlık ve kalın işaretleri ayıklanır.
+  const notes = (u.notes || "").replace(/\r/g, "").split(/\n+SHA-256/)[0].replace(/[*`#]/g, "").trim();
+  box.replaceChildren(h("h3", {}, `Anka ${u.version} hazır`), info, notes && h("div.notes", {}, notes), bar, h("div.row", {}, yes, later, no));
+  box.hidden = false;
+  note.hidden = true;
+  note.onclick = showUpdate;
+}
+
 document.querySelectorAll("[data-win]").forEach(b => { b.onclick = () => api("window_cmd", { cmd: b.dataset.win }); });
 document.addEventListener("contextmenu", e => { if (!e.target.closest("input,.sel,.log,dd")) e.preventDefault(); });
 
 (async () => {
   theme("system");
-  try { theme((await api("settings_get")).theme); } catch { /* varsayılan */ }
+  try { const v = await api("settings_get"); S.version = v.version; document.documentElement.dataset.anim = v.animations ? "on" : "off"; theme(v.theme); } catch { /* varsayılan */ }
+  on("guard", g => toast(`${g.game} normalden yavaş (${sgn(g.alert.fps)}). Oyunlar sayfasındaki Nöbetçi'de sebebi yazıyor.`, true));
+  setTimeout(() => checkUpdate(false).catch(() => {}), 2500); // internet yoksa sessizce geç
   buildCommands();
   go("home");
   setInterval(tick, 1500);
